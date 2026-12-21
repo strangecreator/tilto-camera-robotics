@@ -6,7 +6,9 @@ Wants=network-online.target
 [Service]
 Type=simple
 DynamicUser=yes
+SupplementaryGroups=tilto-downloads
 WorkingDirectory=/opt/tilto/current
+Environment=TILTO_DOWNLOADS=/opt/tilto/downloads
 EnvironmentFile=/etc/tilto/relay.env
 ExecStart=/opt/tilto/current/tilto-relay
 Restart=on-failure

@@ -82,6 +82,33 @@ The default install allows four rooms and four viewers per room. Measure sustain
 Place signed receiver releases in `/opt/tilto/updates/`, archive first and manifest last. The [desktop guide](../desktop/README.md)
 describes the signing process. The private signing key stays on the release workstation. The app verifies the feed using its bundled public key.
 
+## Desktop downloads
+
+The home page links to `/downloads/`. The current installers, sizes, architectures and checksums come from
+`site/downloads/releases.json`. A release row can include both apps. The historic receiver 0.1.1 entry uses
+the published ASAR in `/updates/` because it shipped only through the updater.
+
+To refresh the list, place each set of receiver installers and its `SHA256SUMS` under `$OUTPUTS/Tilto-<version>/`.
+Keep the matching private Board packages and their own `SHA256SUMS` in the `Board/` subdirectory.
+Keep the 0.1.1 ASAR in `desktop/update-feed/` or restore it from the deployed update feed.
+Run these commands from the repository root with Node.js 24.
+
+```sh
+node scripts/downloads.mjs "$OUTPUTS"
+node --test tests/downloads.test.mjs
+```
+
+The catalog generator checks the bytes against the checksum files. Upload the listed installers into a private
+staging directory on the VPS. Preserve their exact filenames under `receiver/` and `board/` and verify their hashes on the server.
+Install them under `/opt/tilto/downloads/` before publishing the new catalog. Use owner `root`, group `tilto-downloads`,
+mode 0750 for the directories and 0640 for files. Stage new files before renaming them into place to keep partial downloads offline.
+Keep this directory separate from the public site, shared assets and updater feed. Use `TILTO_DOWNLOADS` in the service
+environment to change its location.
+
+The receiver archives are public. Board packages contain the calibrated arm profile. The website asks for the existing
+server access key and exchanges it for a ten-minute cookie scoped to Board downloads. A relay restart expires outstanding grants.
+With an empty creator key, Board access remains closed. Both download routes support resuming transfers.
+
 ## Diagnostic archive
 
 Installation starts the hourly `tilto-archive.timer` and runs it once to preserve existing service logs.

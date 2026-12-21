@@ -16,6 +16,12 @@ One phone streams video and audio to the viewers. One operator at a time can con
 **Tilto Board** runs on the computer connected to the arm by USB. **Tilto** runs on the remote operator’s computer.
 Use version 0.1.8 of both apps with the matching relay. A camera-only meeting needs just the phone and receiver.
 
+## Downloads
+
+Use [Downloads](site/downloads/index.html) at `/downloads/` for the latest desktop packages and earlier releases.
+Choose the operating system and processor for each computer. Tilto Board requires the server access key for the calibrated arm.
+See [publishing downloads](deploy/README.md#desktop-downloads) for the installer store and release catalog.
+
 ## Start a meeting
 
 | Code | Copy from | Paste into |

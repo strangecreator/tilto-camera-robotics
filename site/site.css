@@ -515,3 +515,47 @@ input[type='checkbox'] {
     padding: 0;
   }
 }
+header nav {
+  display: flex;
+  align-items: center;
+  font-size: 15px;
+  gap: clamp(18px, 3vw, 36px);
+}
+header nav a:hover,
+header nav [aria-current] {
+  color: var(--mint);
+}
+header nav [aria-current] {
+  position: relative;
+}
+header nav [aria-current]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 -37px;
+  height: 2px;
+  background: var(--mint);
+}
+@media (max-width: 720px) and (orientation: portrait), (max-width: 540px) {
+  header nav [aria-current]::after {
+    bottom: -25px;
+  }
+}
+@media (max-width: 460px) {
+  header nav, header nav .quiet {
+    font-size: 13px;
+  }
+  header nav {
+    gap: 14px;
+  }
+  header nav .quiet {
+    gap: 4px;
+  }
+  header:has(nav) .wordmark img {
+    width: clamp(105px, 32vw, 144px);
+  }
+}
+@media (max-width: 340px) {
+  header nav .quiet span {
+    display: none;
+  }
+}

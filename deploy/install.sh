@@ -8,6 +8,8 @@ cd "$(dirname "$0")"
 
 base=/opt/tilto
 install -d -m 755 "$base" "$base/releases" "$base/updates"
+getent group tilto-downloads >/dev/null || groupadd --system tilto-downloads
+install -d -m 750 -g tilto-downloads "$base/downloads" "$base/downloads/receiver" "$base/downloads/board"
 install -d -m 700 /etc/tilto
 if [[ ! -f /etc/tilto/relay.env ]]; then
     : "${TILTO_PUBLIC_IP:?Specify the routable IPv4 address}"

@@ -19,11 +19,11 @@ import (
 )
 
 type config struct {
-	root, updates, creatorKey, publicIP string
-	dev                                 bool
-	tcpAddr                             string
-	origins                             map[string]bool
-	maxRooms, maxViews                  int
+	root, updates, downloads, creatorKey, publicIP string
+	dev                                            bool
+	tcpAddr                                        string
+	origins                                        map[string]bool
+	maxRooms, maxViews                             int
 }
 
 func env(key, fallback string) string {
@@ -45,6 +45,7 @@ func settings() config {
 	c := config{
 		root:       env("TILTO_ROOT", ".."),
 		updates:    os.Getenv("TILTO_UPDATES"),
+		downloads:  os.Getenv("TILTO_DOWNLOADS"),
 		publicIP:   os.Getenv("TILTO_PUBLIC_IP"),
 		creatorKey: os.Getenv("TILTO_CREATOR_KEY"),
 		dev:        os.Getenv("TILTO_DEV") == "1",
@@ -160,6 +161,7 @@ func (s *relay) routes() http.Handler {
 	mux := http.NewServeMux()
 	site := static(filepath.Join(s.cfg.root, "site"))
 	mux.Handle("GET /", site)
+	s.mountDownloads(mux)
 	mux.HandleFunc("GET /meetings/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
 		if len(id) == 12 && !strings.Contains(id, ".") {

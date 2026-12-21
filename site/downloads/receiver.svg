@@ -1,0 +1,63 @@
+<svg viewBox="0 0 480 224" xmlns="http://www.w3.org/2000/svg" fill="none">
+  <defs>
+    <linearGradient id="frame" x2=".95" y2=".55">
+      <stop stop-color="#f6fff9"/><stop offset=".23" stop-color="#89ac9e"/><stop offset=".67" stop-color="#40635c"/><stop offset="1" stop-color="#c5e0d6"/>
+    </linearGradient>
+    <linearGradient id="stand" x2=".8" y2="1">
+      <stop stop-color="#42685f"/><stop offset=".4" stop-color="#76988d"/><stop offset=".85" stop-color="#d5ece2"/><stop offset="1" stop-color="#91b8ab"/>
+    </linearGradient>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#176668"/><stop offset=".38" stop-color="#85c8ae"/><stop offset=".66" stop-color="#ffd59b"/><stop offset="1" stop-color="#6fb8a6"/>
+    </linearGradient>
+    <linearGradient id="river" x2="0" y2="1">
+      <stop stop-color="#ffdfae"/><stop offset=".4" stop-color="#90d5bb"/><stop offset="1" stop-color="#327571"/>
+    </linearGradient>
+    <radialGradient id="sunlight"><stop stop-color="#ffe4a8"/><stop offset="1" stop-color="#ffd6a2" stop-opacity="0"/></radialGradient>
+    <radialGradient id="shadow"><stop stop-color="#000d0c" stop-opacity=".85"/><stop offset="1" stop-color="#00100b" stop-opacity="0"/></radialGradient>
+    <clipPath id="view"><rect x="114" y="33" width="207" height="128" rx="3"/></clipPath>
+    <path id="pine" d="M0 0l-2.5 9h1.4l-3.1 8h2.3l-4.2 9h3.3L-7 34H7l-4.2-8h3.3l-4.2-9h2.3L1.1 9h1.4Z"/>
+    <g id="slider">
+      <rect width="34" height="2" rx="1" fill="#435955"/>
+      <rect width="22" height="2" rx="1" fill="#93ebd1"/><circle cx="22" cy="1" r="2.8" fill="#b5fbe4"/>
+    </g>
+  </defs>
+  <ellipse cx="243" cy="200" rx="124" ry="15" fill="url(#shadow)"/>
+  <path d="M216 167h48l4 24 33 4v4l-4 2H183l-4-2v-4l33-4Z" fill="#47685f"/>
+  <path d="M215 163h49l3 25q0 3 8 3l23 3q5 1 1 3H181q-4-2 1-3l23-3q7 0 8-4Z" fill="url(#stand)"/>
+  <path d="M199 193h80m-98 4h118" stroke="#f4fff8" opacity=".62"/>
+  <rect x="104" y="24" width="272" height="150" rx="9" fill="#416159"/>
+  <rect x="104" y="22" width="272" height="149" rx="9" fill="url(#frame)"/>
+  <rect x="106" y="24" width="268" height="145" rx="7" fill="#081311" stroke="#15332e" stroke-width="1.5"/>
+  <circle cx="240" cy="28.5" r="1" fill="#52766b"/>
+  <g clip-path="url(#view)">
+    <path fill="url(#sky)" d="M114 33h207v128H114z"/>
+    <circle cx="247" cy="81" r="63" fill="url(#sunlight)" opacity=".8"/>
+    <circle cx="247" cy="81" r="12" fill="#fff3cd"/>
+    <path d="M153 55h17l6-3 13 3h7l12 1h-56Zm107 12 20-3 14 2 17 2Z" fill="#fff6d2" opacity=".35"/>
+    <path d="m113 83 30-7 17 12 21-7 18 2 18 14 20-8 9 2 11-2 10 5 31-20 23 10v49H113Z" fill="#75a390"/>
+    <path d="M112 87l44-14 16-11 20 24 10-1 33 24 31-14 9-9 13-7 33-24v79H112Z" fill="#417e75"/>
+    <path d="m173 63 18 23-8-4-5-7-8-3-7 3Zm101 25 14-9 18-13-5 9-12 8-4-1Z" fill="#bad9bc" opacity=".7"/>
+    <path d="m113 65 29 15 13 16 15-1 16 11 46 10 36-9 23-15 14-2 18-17v63H113Z" fill="#205855"/>
+    <path d="M114 112h207v49H114Z" fill="url(#river)"/>
+    <path d="m222 114 42 1-48 1m11 2h30m-21 2h28m-51 8h25m-3 7h30m-52 8h40" stroke="#fff6c1" opacity=".62"/>
+    <path d="M113 82q24 12 42 31l46 5-44 4 25 6 54 11-61 8-42 17h-20Zm208-4-14 21-31 16-24 4 47 1-39 17-11 8 72-1Z" fill="#113e3a"/>
+    <g fill="#092923">
+      <path d="M110 101q22 9 32 25l54 18 35 17H110Zm215 5-24 19-17 6-26 13-53 18h120Z"/>
+      <use href="#pine" x="125" y="80"/><use href="#pine" x="137" y="97"/><use href="#pine" x="151" y="99"/>
+      <use href="#pine" x="158" y="108"/><use href="#pine" x="174" y="116"/><use href="#pine" x="184" y="120"/>
+      <use href="#pine" x="314" y="81"/><use href="#pine" x="304" y="99"/><use href="#pine" x="296" y="94"/>
+      <use href="#pine" x="285" y="112"/><use href="#pine" x="273" y="113"/>
+    </g>
+    <path d="M125 54V44h10m165 0h10v10m0 85v10h-10m-165 0h-10v-10M210 97h15m-7.5-7v14" stroke="#f6fff5" stroke-width="1.3"/>
+    <path d="M182 144h73" stroke="#bffff1" stroke-dasharray="1 3" stroke-width="4"/><path d="m215 136 3 4 3-4" fill="#cbfff1"/>
+    <circle cx="143" cy="49" r="2.3" fill="#ff977c"/>
+  </g>
+  <rect x="324" y="33" width="42" height="128" rx="3" fill="#182d29"/>
+  <rect x="328" y="39" width="34" height="9" rx="2" fill="#93ebd1"/>
+  <path d="M328 55h18m-18 25h23m-23 42h24" stroke="#93aaa4" stroke-width="2"/>
+  <path d="M328 72h34m-34 40h34" stroke="#34564c"/>
+  <use href="#slider" x="328" y="63"/><use href="#slider" x="328" y="89"/><use href="#slider" transform="translate(362 100) scale(-1 1)"/>
+  <g fill="#41605a"><rect x="328" y="129" width="15" height="11" rx="2"/><rect x="347" y="129" width="15" height="11" rx="2"/></g>
+  <use href="#slider" transform="translate(362 149) scale(-1 1)"/>
+  <circle cx="364" cy="165" r="1" fill="#99efd5"/>
+</svg>

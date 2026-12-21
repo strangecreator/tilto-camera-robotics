@@ -1,0 +1,88 @@
+<svg viewBox="0 0 480 224" xmlns="http://www.w3.org/2000/svg" fill="none">
+  <defs>
+    <linearGradient id="pcb" x2=".95" y2=".8">
+      <stop stop-color="#65bfa3"/><stop offset=".23" stop-color="#288e76"/><stop offset=".68" stop-color="#176a5a"/><stop offset="1" stop-color="#0b433e"/>
+    </linearGradient>
+    <linearGradient id="metal" x2=".6" y2="1">
+      <stop stop-color="#c1dad1"/><stop offset=".25" stop-color="#f8fff8"/><stop offset=".5" stop-color="#9bb6af"/>
+      <stop offset=".6" stop-color="#728e89"/><stop offset="1" stop-color="#d5eae1"/>
+    </linearGradient>
+    <linearGradient id="chip" x2=".4" y2="1"><stop stop-color="#3b5451"/><stop offset="1" stop-color="#112120"/></linearGradient>
+    <linearGradient id="plastic" x2="0" y2="1"><stop stop-color="#fffcdf"/><stop offset="1" stop-color="#8faaa1"/></linearGradient>
+    <radialGradient id="shadow"><stop stop-color="#000" stop-opacity=".85"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+    <radialGradient id="led"><stop stop-color="#fff"/><stop offset=".18" stop-color="#7fffea"/><stop offset="1" stop-color="#2fffb0" stop-opacity="0"/></radialGradient>
+    <rect id="base" width="226" height="148" rx="13"/>
+    <g id="via"><circle r="8" fill="#efcf90"/><circle r="5.6" fill="#153d35"/><path d="M-5 2a5 5 0 0 1 10 0" fill="#061a16"/></g>
+    <g id="socket">
+      <path d="M0 0v28h34V0Z" fill="#8ca29a"/>
+      <path d="M0 28h34l13-20H13Z" fill="url(#plastic)"/>
+      <rect x="13" y="-19" width="34" height="28" rx="1" fill="#f1f3df"/>
+      <path d="M0 0v28L13 9v-28Z" fill="#b0c1b6"/>
+      <path d="M17 5h26v-20H17Z" fill="#5a6860"/><path d="M17 5h26V1H17Z" fill="#39433f"/>
+      <path d="M18 22h11l5-8H23Z" fill="#71827c"/>
+      <path d="M21-4v-6m9 6v-6m9 6v-6" stroke="#f6c87a" stroke-width="3"/>
+    </g>
+    <g id="cap">
+      <rect width="15" height="7" rx="1" fill="#10312d"/><rect y="-2" width="15" height="6" rx="1" fill="#c8dbca"/>
+      <rect x="3" y="-2" width="9" height="6" fill="#28302b"/>
+    </g>
+    <g id="pins">
+      <path d="M0 0h46" stroke="#debf83" stroke-width="9" stroke-dasharray="3 3"/>
+      <path d="M0 -3h46" stroke="#fff1c9" stroke-width="2.5" stroke-dasharray="3 3"/>
+    </g>
+    <g id="header">
+      <rect width="10" height="10" rx="2" fill="#182c28"/><path d="M5 6l6-9" stroke="#c99750" stroke-width="3.6"/>
+      <path d="m5 5 6-9" stroke="#f5d490" stroke-width="2"/><circle cx="11" cy="-4" r="1.7" fill="#fff1cb"/>
+    </g>
+  </defs>
+  <ellipse cx="249" cy="158" rx="173" ry="55" transform="rotate(-9 249 158)" fill="url(#shadow)"/>
+  <g transform="matrix(.96 -.3 .66 .58 85 105)">
+    <use href="#base" y="12" x="-8" fill="#0c382f" stroke="#386354" stroke-width="2"/>
+    <use href="#base" y="7" x="-5" fill="#126653" stroke="#22816a" stroke-width="2"/>
+    <use href="#base" fill="url(#pcb)" stroke="#77c8a9" stroke-width="1.6"/>
+    <g stroke="#78dbb1" stroke-width="1.25" opacity=".55" stroke-linejoin="round">
+      <path d="M24 13h53l13 13v13M25 19h49l10 10v17l11 11M20 24h48l12 12v13l14 14m-62-4h30l12 12h26M28 66h32l10 10h25"/>
+      <path d="M22 84h45l11-6h24M25 89h37l22 17h21V87M22 95h32l10 11v17h14m-2-29h16l8 7"/>
+      <path d="M129 18v12l-9 10v15m17-35v13l-9 10v10m9-6 10-10V26h46l11 11v44l8 9v28"/>
+      <path d="M143 55h28l11-11h16m-56 17h32l10-11h16m-57 18h32l11-11h12M152 76h20l17 15h15M152 81h17l19 17h12"/>
+      <path d="M119 87v25l12 13m-4-38v24l13 13m-5-34v15l15 13M37 110v17h14l13 12h123"/>
+    </g>
+    <g stroke="#d3f0cd" stroke-width="1" opacity=".7">
+      <rect x="37" y="34" width="31" height="19" rx="2"/><rect x="85" y="28" width="75" height="78" rx="4"/>
+      <path d="M22 37v-6h65m78-4h29l8 10v27m-123 68h-5v-24h8m104 24h5v-24h-8"/>
+    </g>
+    <use href="#via" x="15" y="14"/><use href="#via" x="211" y="14"/><use href="#via" x="15" y="133"/><use href="#via" x="211" y="133"/>
+    <use href="#pins" x="98" y="37"/><use href="#pins" x="98" y="97"/>
+    <use href="#pins" transform="translate(91 44) rotate(90)"/><use href="#pins" transform="translate(151 44) rotate(90)"/>
+    <rect x="93" y="38" width="56" height="57" rx="4" fill="#041516"/>
+    <rect x="97" y="32" width="56" height="57" rx="3" fill="url(#chip)" stroke="#6b9486" stroke-width="1.4"/>
+    <circle cx="104" cy="39" r="2" fill="#94ac96"/>
+    <path d="M113 53h24m-12 0v18m-5 0h10" stroke="#99efd5" stroke-width="4" opacity=".83"/>
+    <g transform="translate(97 10)">
+      <use href="#header"/><use href="#header" x="11"/><use href="#header" x="22"/><use href="#header" x="33"/>
+      <use href="#header" x="44"/><use href="#header" x="55"/><use href="#header" x="66"/><use href="#header" x="77"/>
+    </g>
+    <use href="#cap" x="44" y="12"/><use href="#cap" x="44" y="22"/><use href="#cap" x="49" y="118"/>
+    <use href="#cap" x="64" y="58"/><use href="#cap" x="64" y="72"/><use href="#cap" x="64" y="86"/>
+    <use href="#cap" x="167" y="53"/><use href="#cap" x="167" y="65"/><use href="#cap" x="167" y="77"/>
+    <rect x="41" y="33" width="26" height="15" rx="4" fill="url(#metal)" stroke="#a9baa4"/>
+    <rect x="181" y="21" width="17" height="15" rx="2" fill="#061b19"/>
+    <rect x="184" y="16" width="17" height="15" rx="2" fill="url(#chip)" stroke="#9bb6a5"/>
+    <rect x="198" y="65" width="12" height="11" rx="2" fill="#ead493"/>
+    <rect x="200" y="65" width="8" height="11" rx="1" fill="#94ffd4"/>
+    <circle cx="204" cy="70" r="22" fill="url(#led)"/>
+    <use href="#socket" x="79" y="111"/><use href="#socket" x="116" y="111"/><use href="#socket" x="153" y="111"/>
+    <path d="M-14 55h56v47h-56Z" fill="#426960"/>
+    <path d="M-14 55H42l16-25H2Z" fill="#abc2b9"/>
+    <path d="M-14 102h56l16-25H2Z" fill="#718983"/>
+    <rect x="2" y="30" width="56" height="47" rx="3" fill="url(#metal)" stroke="#ecfff5"/>
+    <path d="M14 37h15m-15 33h15" stroke="#54665f" stroke-width="3"/>
+    <path d="M40 43h8m-8 20h8" stroke="#dff9f3" stroke-width="4"/>
+  </g>
+  <g transform="translate(88 115) skewY(41)">
+    <rect x="0" y="0" width="34" height="21" rx="8" fill="url(#metal)"/>
+    <rect x="2" y="2" width="30" height="17" rx="6" fill="#071615"/>
+    <rect x="6" y="9" width="22" height="4" rx="1.5" fill="#708e82"/>
+    <path d="M8 11h18" stroke="#e2bb7d" stroke-width="2.4" stroke-dasharray="1 1"/>
+  </g>
+</svg>
