@@ -14,6 +14,7 @@ const relayWords = new Set(`
   connecting closed failed handshake_timeout replace negotiation_failed invalid_offer viewer_limit publisher_busy
   waiting_for_camera meeting_ended prepare_session answer_failed answer_timeout client_cancelled
   open close queue_full no_ping_reply expired write_deadline invalid_input
+  auth_start auth_rejected role_unavailable pair_failed paired revoked
 `.trim().split(/\s+/))
 const integer = Number.isSafeInteger
 const failures = new Map([

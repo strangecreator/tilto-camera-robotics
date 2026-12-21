@@ -45,7 +45,7 @@ function digest(bytes) {
 }
 
 function message({ product, runtime, version, size, sha256 }) {
-  if (product !== 'tilto-receiver' || !Number.isSafeInteger(runtime) || typeof version !== 'string' || !VERSION.test(version)) {
+  if (!['tilto-receiver', 'tilto-board'].includes(product) || !Number.isSafeInteger(runtime) || typeof version !== 'string' || !VERSION.test(version)) {
     throw new Error('Invalid Tilto release metadata.')
   }
 
@@ -56,13 +56,15 @@ function message({ product, runtime, version, size, sha256 }) {
   return Buffer.from(JSON.stringify({ product, runtime, version, size, sha256 }))
 }
 
-function signRelease(version, bytes, key) {
-  const fields = { product: 'tilto-receiver', runtime: RUNTIME, version, size: bytes.length, sha256: digest(bytes) }
+function signRelease(version, bytes, key, product = 'tilto-receiver') {
+  const fields = { product, runtime: RUNTIME, version, size: bytes.length, sha256: digest(bytes) }
 
   return { ...fields, signature: sign(null, message(fields), key).toString('base64') }
 }
 
-function authenticate(manifest, key) {
+function authenticate(manifest, key, product = 'tilto-receiver') {
+  if (manifest.product !== product) throw new Error('This update belongs to a different Tilto app.')
+
   const canonical = message(manifest)
 
   if (!verify(null, canonical, key, Buffer.from(manifest.signature, 'base64'))) {
@@ -77,7 +79,8 @@ function authenticate(manifest, key) {
 }
 
 function archiveName(manifest) {
-  return 'Tilto-' + manifest.version + '.asar'
+  const prefix = manifest.product === 'tilto-board' ? 'Tilto-Board-' : 'Tilto-'
+  return prefix + manifest.version + '.asar'
 }
 
 function validateArchive(bytes, manifest) {
@@ -125,7 +128,7 @@ function writeAtomically(filename, data) {
   fs.renameSync(temp, filename)
 }
 
-function releaseStore({ directory, publicKey, installed }) {
+function releaseStore({ directory, publicKey, installed, product = 'tilto-receiver' }) {
   const active = path.join(directory, 'active.json')
   const pending = path.join(directory, 'pending.json')
   const archive = manifest => path.join(directory, manifest.sha256 + '.asar')
@@ -136,7 +139,7 @@ function releaseStore({ directory, publicKey, installed }) {
     try {
       if (fs.statSync(filename).size > 8192) return null
 
-      const release = authenticate(JSON.parse(fs.readFileSync(filename, 'utf8')), publicKey)
+      const release = authenticate(JSON.parse(fs.readFileSync(filename, 'utf8')), publicKey, product)
 
       if (!newer(release.version, base)) return null
 
@@ -168,13 +171,13 @@ function releaseStore({ directory, publicKey, installed }) {
   async function check(input, version) {
     const url = feedAddress(input)
     const raw = await download(new URL('latest.json', url), 8192, 10000)
-    const manifest = authenticate(JSON.parse(raw.toString('utf8')), publicKey)
+    const manifest = authenticate(JSON.parse(raw.toString('utf8')), publicKey, product)
 
     return newer(manifest.version, version) ? { url, manifest } : null
   }
 
   async function stage(approved, version) {
-    const manifest = authenticate(approved.manifest, publicKey)
+    const manifest = authenticate(approved.manifest, publicKey, product)
 
     if (!newer(manifest.version, version)) throw new Error('Already up to date.')
 

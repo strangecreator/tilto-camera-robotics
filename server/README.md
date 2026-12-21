@@ -66,11 +66,18 @@ all published folders. Publish only trusted files, with no symlinks to private d
 | `GET /control/v1/{id}/device` | Device token | WebSocket upgrade for the controller gateway |
 | `GET /control/v1/{id}/operator` | Operator token | WebSocket upgrade for the desktop operator |
 
-Send an empty JSON object when creating a room. HTTP 201 returns `id`, `publishToken`, `viewToken`, `deviceToken` and `operatorToken`.
+Send an empty JSON object when creating a room. HTTP 201 returns `id`, `publishToken`, `viewToken` and `deviceToken`.
 The ID is a 12-character base64url string. Each token is an independent 256-bit capability encoded as 43 base64url characters.
-Authorization for HTTP uses `Authorization: Bearer <token>`. Share the view token alone with observers.
-The operator invite also grants control rights. Keep both the publisher and device tokens private.
-Ending the meeting invalidates all four. An invite holder can reuse the token until the room ends.
+Authorization for HTTP uses `Authorization: Bearer <token>`. The phone keeps the publisher token and shows two codes.
+
+| Code | Contents | Destination |
+| --- | --- | --- |
+| Meeting code | `<id>.<viewToken>` | Receiver, for video and audio |
+| Arm board code | `tilto1.<origin>.<id>.<deviceToken>` | Board app on the computer connected to the arm by USB |
+
+The board app then displays a **Control code** in the form `tilto-control1.<origin>.<id>.<operatorToken>`.
+Here `<origin>` is the canonical server origin encoded as unpadded base64url. The receiver checks the origin and meeting ID before pairing.
+The operator needs the meeting and control codes together. Keep the arm board code on the arm side. Ending the meeting invalidates all codes.
 
 ## Video and audio
 
@@ -102,16 +109,34 @@ One publisher can supply several viewers. At 3 Mbps video plus 64 kbps audio, on
 
 ## Control
 
-On opening a socket send `{"type":"auth","token":"…"}` within four seconds. The relay reserves one exclusive slot per role.
-Both sides get `{"type":"presence","online":true}` or the corresponding false value as the other peer connects or leaves.
-A rejected role or unauthorized connection closes with WebSocket policy code 1008.
+Version 0.1.8 separates meeting access from arm control. Use a matching relay, board app and receiver for control.
+Each socket starts with a JSON text frame within four seconds. The relay reserves one exclusive slot per role.
 
-Each further frame is a JSON text object with a string `type` other than `auth` and `presence`. The relay forwards it to the paired peer.
+1. The board app connects to `/control/v1/{id}/device` and sends `{"type":"auth","token":"<deviceToken>"}`.
+2. The relay replies privately on the device socket with `{"type":"paired","token":"<operatorToken>"}` followed by
+   `{"type":"presence","online":false}`. The board app uses the fresh token to construct the control code.
+3. The receiver connects to `/control/v1/{id}/operator` and sends `{"type":"auth","token":"<operatorToken>","viewToken":"<viewToken>"}`.
+   Both credentials must match the room and the operator token must belong to the current device socket.
+4. Both sides receive `{"type":"presence","online":true}` once paired and receiving video from the publisher. Until then the relay drops inputs.
+   A camera interruption sends offline presence to the peers and invalidates queued commands.
+
+The operator can reconnect with the same codes while the board stays connected. Disconnecting the device revokes its control code and
+closes the operator socket. Pairing the board again produces a fresh control code. The meeting code remains valid for watching video.
+
+| Close code | Reason | Action |
+| --- | --- | --- |
+| 1008 | `Invalid control credential` | Check the codes for this meeting and board session |
+| 1008 | `Control role unavailable` | Disconnect the other app occupying this role before retrying |
+| 1008 | `Board disconnected` | Request the new control code after the local operator reconnects the board |
+| 1011 | `Camera reconnecting` | Wait for fresh video and reuse the current codes if the board stayed connected |
+| 1000 | `Meeting ended` | Start a new meeting and pair the board again |
+
+Each further frame is a JSON text object with a string `type`. The relay reserves `auth`, `paired` and `presence`.
 The limit is 16 KiB per frame and 120 frames per second with a burst of 50. Frames sent without a peer are discarded.
 If the outgoing queue fills or stalls for 300 ms, the affected socket closes. Control transport is independent of the media receiver.
 The gateway owns command validation and the motion watchdog. The receiver should stop issuing commands when video stalls.
 
-For older operator builds the relay caps incoming speed requests at 1×. Slower requests pass through as sent.
+The relay caps incoming speed requests at 1×. Slower requests pass through as sent.
 The gateway validates movement parameters again and remains responsible for stopping on stale inputs.
 
 ## Network recovery
@@ -133,6 +158,8 @@ Expiration runs every ten seconds.
 
 Run `journalctl -u tilto --since "10 minutes ago" -o cat` on a systemd deployment. Group `Media`, `Control` and `Diagnostics` lines
 by their random `room` label. This label lasts through reconnects. A fresh publication gets a new `source` label.
+The control log includes `auth_start`, `open`, `paired`, `revoked` and `close` for the relevant socket role.
+Look for `auth_rejected`, `role_unavailable` and `pair_failed` when tracing failed connections. Logs use the random room label and omit credentials.
 The standard deployment also [archives service diagnostics](../docs/diagnostics.md) hourly.
 
 Every five seconds and at track end the relay reports video packets, RTP markers, payload bytes, write errors and milliseconds since the last marker.

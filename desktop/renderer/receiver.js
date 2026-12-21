@@ -4,7 +4,7 @@ import { videoOutput } from './stabilizer.js'
 import { subscription } from './subscription.js'
 import { defaults, settings, save, preferences, updateDirectory } from './preferences.js'
 
-import { parseInvite } from '/shared/meeting.js'
+import { parseInvite, parseControlCode } from '/shared/meeting.js'
 import { diagnostics as startDiagnostics, downloadDiagnostics } from '/shared/diagnostics.js'
 
 const video = el('video')
@@ -12,6 +12,8 @@ const stage = el('stage')
 const desktop = window.tiltoDesktop
 let diagnostics
 let call,
+  meeting,
+  operatorToken,
   checking,
   installing = false
 
@@ -45,18 +47,39 @@ const arm = controls(
   output,
   () => !!call?.fresh(),
   message,
-  (name, data) => diagnostics?.event(name, data)
+  (name, data) => diagnostics?.event(name, data),
+  unpair
 )
+
+function showCodes() {
+  const joined = !!meeting
+  el('inCall').hidden = !joined
+  el('id').textContent = meeting?.id || ''
+  el('joinForm').hidden = !!operatorToken
+  el('join').hidden = joined
+  el('link').hidden = el('link').disabled = joined
+  el('link').value = el('controlCode').value = ''
+  el('controlCode').placeholder = joined ? 'Control code' : 'Control code (optional)'
+  el('pairArm').hidden = !joined
+  el('pairArm').disabled = true
+  el('unpairArm').hidden = !operatorToken
+  arm.draw()
+}
+
+function unpair(reason = '') {
+  arm.disconnect()
+  operatorToken = null
+  showCodes()
+  message(reason)
+}
 
 function leave(reason = '') {
   if (!call) return
   call.close()
   void diagnostics.close()
   diagnostics = null
-  call = null
-  el('inCall').hidden = true
-  el('joinForm').hidden = false
-  el('id').textContent = ''
+  call = meeting = operatorToken = null
+  showCodes()
   el('update').disabled = false
   connection('Offline')
   standby('Waiting for a camera', 'Start a meeting on the phone and paste its code in the panel.')
@@ -84,11 +107,9 @@ async function play(stream) {
 }
 
 function subscribe(room) {
-  el('joinForm').hidden = true
-  el('inCall').hidden = false
-  el('id').textContent = room.id
+  meeting = room
+  showCodes()
   el('update').disabled = true
-  el('link').value = ''
   connection('Joining', 'busy')
   standby('Connecting…', 'Waiting for the first video frame.')
   message('')
@@ -107,15 +128,15 @@ function subscribe(room) {
     {
       play,
       start: output.start,
-      picture(first) {
+      picture() {
         el('idle').hidden = true
         stage.classList.remove('covered')
         stage.classList.add('streaming')
-        if (first) arm.connect(room)
       },
       live() {
         el('videoNotice').hidden = true
         connection('Live', 'live')
+        arm.connect(room, operatorToken)
         arm.draw()
       },
       end: leave,
@@ -147,15 +168,31 @@ function subscribe(room) {
   )
 }
 
+el('controlCode').oninput = () => {
+  el('pairArm').disabled = !el('controlCode').value.trim()
+}
+
 el('joinForm').onsubmit = (event) => {
   event.preventDefault()
-  if (call || installing) return
+  const code = el('controlCode').value.trim()
+  if (installing || operatorToken || (call && !code)) return
+
   try {
-    subscribe(parseInvite(el('link').value, settings.server))
+    // Stay bound to the joined meeting even if the user edits Settings during the call.
+    const room = meeting || parseInvite(el('link').value, settings.server)
+    operatorToken = code ? parseControlCode(code, room) : null
+
+    if (!call) return subscribe(room)
+    showCodes()
+    message('')
+    arm.connect(room, operatorToken)
   } catch (error) {
+    diagnostics?.event('control_error', { reason: 3 })
     message(error.message)
   }
 }
+
+el('unpairArm').onclick = () => unpair()
 el('leave').onclick = () => leave()
 window.addEventListener('pagehide', () => leave())
 el('audio').onclick = () => {

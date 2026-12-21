@@ -1,18 +1,82 @@
-# Tilto arm controller
+# Tilto Board
 
-The gateway joins one meeting as the device. It converts operator input into coordinated six-joint motion and sends telemetry back to the receiver. Video and audio travel separately through the [relay](../server/README.md).
+Tilto Board 0.1.8 runs on the computer connected to the camera arm by USB-C. It checks the board and six motors,
+connects to the [relay](../server/README.md) and gives the local operator a control code to share.
+The phone streams video and audio independently. The [Tilto receiver](../desktop/README.md) runs on the remote computer.
 
-The standalone simulator runs with Node.js 22.12 or newer on Windows, Linux or macOS. The USB adapter uses the existing calibrated **SO-101 Variant E 1.6-E Mac station** on the arm side. A future board can implement the same device protocol. This repository includes the gateway and simulator. Hardware operation also needs the matched station and arm.
+## Set up the USB computer
 
-## Try a meeting without hardware
+Use the private package for your operating system and processor, x64 or arm64.
+The package includes the USB service, Python runtime and calibration for the original **SO-101 Variant E 1.6-E** arm.
+Keep these files together. For a different arm, prepare its own adapter identity, encoder references, travel envelope and clearance model.
 
-1. Install Node.js with npm. From this `controller` folder, run the three commands below. Tests use memory and loopback sockets.
-2. On the meeting page, start the camera. Select **Copy code** beside **Arm board code**. Paste the private code into the waiting
-   terminal and press Enter. Input stays hidden. Use HTTPS for a deployed server, or HTTP on loopback for a same-machine test.
-3. Select **Copy code** beside **Meeting code** and give that code to the operator. Paste it in Tilto and join. A **Simulated**
-   label identifies synthetic telemetry. Once the live picture appears, enable torque and try A, D, W and the mouse. The
-   instrument scales and joint readouts follow the planner. The physical phone stays still.
-4. Press **Stop** to halt. A second operator can take over when the first leaves. End the meeting or press Ctrl+C in the gateway terminal to disconnect.
+| Platform | Install | Check before connecting |
+| --- | --- | --- |
+| Windows | Run `Tilto-Board-0.1.8-Setup.exe`. One per-user installer covers x64 and arm64. | The adapter should appear as a COM port with a serial number. Install its driver if needed. |
+| macOS | Extract the matching Intel or Apple silicon archive and copy `Tilto Board.app` to Applications. | Close other apps using the USB serial port. |
+| Linux | Extract the matching `.tar.gz` and launch `./tilto-board` inside the extracted folder. | Use a glibc system with read and write access to the board’s `ttyACM` or `ttyUSB` device. |
+
+## Test without USB
+
+1. On the phone, open `/meetings/`, select **Start meeting** and keep the page in the foreground.
+2. Open Tilto Board and choose **Test without USB** under **USB board**. This mode runs the station with simulated motors.
+3. On the phone, select **Copy code** beside **Arm board code**. Paste it into Tilto Board, check the displayed server
+   and select **Connect**. The app should show **Test arm connected**.
+4. Send the **Meeting code** from the phone and **Control code** from Tilto Board privately to the remote operator.
+   Keep the phone’s **Arm board code** on the USB computer.
+5. On the receiver, check **Settings → Meeting server** against the phone website. Paste the two codes and choose **Join**.
+   If already watching, paste the control code and choose **Pair arm**.
+6. Verify **Simulated** and a live picture. Turn **Torque** on or select **Acquire** if already holding.
+   Try A, D, W and the mouse. The instrument scales and joint readouts follow the planner while the physical arm stays still.
+7. Select **Stop** on the receiver, then **Stop and disconnect** in Tilto Board.
+
+## Supervised USB operation
+
+Keep a local operator beside the arm with a physical power cutoff, a clear work area and support for the links and phone.
+Network Stop depends on communication and station power.
+
+1. Close other apps using the USB board. Connect the matched arm to the computer with a USB data cable and check motor power.
+   Open Tilto Board and select the board under **USB board**. Use **Refresh USB ports** if you connected it after opening the app.
+   A missing, different or ambiguous adapter serial number leaves that port disabled.
+2. Paste the **Arm board code** from the live phone meeting. Check the displayed server and confirm who will operate the arm.
+   **Allow remote torque release** is off by default. Enable it only when the local operator can support the entire arm and phone
+   during release. To change this permission, disconnect and pair again.
+3. Select **Connect**. The local station checks the adapter and six motors before the relay issues the **Control code**.
+   Use **Copy code** and share it with the operator along with the phone’s **Meeting code**. Leave Tilto Board open.
+4. The operator joins with both codes, verifies the live image and six joint readings, then turns **Torque** on
+   or selects **Acquire** if the joints already hold. The station must confirm all six holds before motion.
+   Tilto Board shows the operator status and **Motors holding** count.
+5. Select **Stop** on the receiver before leaving. The local operator can choose **Stop and disconnect** at any time.
+   The servos can continue holding. Support the arm before releasing torque.
+
+**Unpair** on the receiver leaves the meeting open and frees the operator slot. Anyone with both codes can
+rejoin while the board stays connected. Disconnecting Tilto Board revokes that code and closes the remote control connection.
+To resume, reconnect using the phone’s **Arm board code** and send the new **Control code**.
+**End meeting** on the phone closes all connections.
+
+If connection fails, use **Open logs** in Tilto Board. The [diagnostic guide](../docs/diagnostics.md#tilto-board)
+covers USB checks, pairing events, commands and sensor readings.
+
+## Updates
+
+Tilto Board checks for updates on launch and every six hours. Choose **Check for updates** for an immediate check.
+The default feed is `/updates/board/` on the configured server. Change it in **Settings → Update directory**.
+Installation requires an idle board. After **Stop and disconnect**, choose **Update**, review the offered version
+and confirm **Update and restart**.
+
+The signed board ASAR contains the interface and gateway. The USB runtime, arm calibration, native launcher and trust key
+stay in the private platform package. To change those components, distribute a fresh matched package.
+
+For a release, set `TILTO_MEETING_SERVER` or the explicit HTTPS directory `TILTO_BOARD_UPDATE_DIRECTORY`.
+The arm board code supplies the relay for a call independently of the release feed.
+Set `TILTO_SIGNING_KEY` to the private key matching [the bundled public key](../desktop/shell/publisher.pub).
+From `controller/`, bump the version and run `npm run release`. Copy the versioned ASAR from `.private/feed/`
+to the board update directory first, then replace `latest.json` atomically. Keep the receiver feed separate.
+
+## Development
+
+The command-line simulator runs on Windows, Linux and macOS with Node.js 22.12 or newer.
+From `controller/`, run the following in an interactive terminal.
 
 ```sh
 npm ci
@@ -20,71 +84,64 @@ npm test
 node gateway.mjs --simulate
 ```
 
-Use your supervisor's secret storage to set `TILTO_BOARD_CODE` for unattended tests. The gateway also accepts older device links at the hidden prompt or through `TILTO_DEVICE_URL`.
+Start a meeting and paste its **Arm board code** at the hidden prompt. The CLI prints the private **Control code**
+only to an interactive terminal. A parent Node process with an IPC channel receives the grant through IPC instead.
+For unattended tests, supply the board code through `TILTO_BOARD_CODE` in the process environment.
+Legacy device links work through `TILTO_DEVICE_URL` or the prompt. Press Ctrl+C to stop the gateway.
 
-The board code authenticates the arm gateway. Give the remote operator the meeting code. The two credentials grant different roles and expire when the meeting ends.
+Each CLI launch selects exactly one mode. `STATION` is the HTTP loopback origin with explicit port from an existing
+local 1.6-E station. The packaged app starts its own service.
 
-## Private Mac bundle
+| Command | Device |
+| --- | --- |
+| `node gateway.mjs --simulate` | In-memory planner and simulated motors |
+| `node gateway.mjs --preview "$STATION"` | Local station in test mode with a mock bus |
+| `node gateway.mjs --station "$STATION" --allow-motion` | Local USB station with explicit motion permission |
 
-Use the original `SO101-Meeting-Mac-v1.6-E.zip` for the calibrated arm. The developer package is a different archive. If you
-already have `Tilto-arm-Mac-0.1.6.zip`, unpack it on the arm-side Mac and skip the export.
+Add `--allow-release` to the USB command to delegate torque release for that session.
+The gateway reads the six reference offsets from the local movement page and uses the station’s current command envelope.
+The station retains its encoder configuration, thermal and communication checks, ownership and per-write travel checks.
+The gateway and receiver exchange angles in degrees and distances in millimetres. Encoder counts stay on the USB computer.
 
-From this repository's `controller` folder, use Python 3.9 or newer and point `ARCHIVE` at the original file.
+To run Tilto Board from source, install the adjacent receiver dependencies with `npm ci --prefix ../desktop`.
+Prepare the [private runtime](runtime/README.md) for your platform, then run `npm start` from `controller/`.
+The standalone CLI simulator above works without the station archive.
 
-```sh
-python3 export_station.py "$ARCHIVE"
-```
+With the matching private runtime available, run `npm run bundle` and `npm run smoke` from `controller/`.
+The test uses the real Board window, a temporary profile, an isolated publisher key, loopback servers and the simulated bus.
+It exercises pairing, credential exclusion from logs, update cancellation, refusal to install while connected,
+approved installation and startup of the signed test release. For a production package, use `npm run release` before packaging.
 
-The exporter checks the release digest and copies only the matched Mac station and gateway into `.private/Tilto-arm-Mac.zip`. Share this archive privately with the colleague operating this arm. It contains hardware references, interpreter binaries and station source. Keep it outside public downloads and version control.
+### Private platform packages
 
-On the arm-side Mac, open two terminals in the unpacked `Tilto-arm-Mac` folder. First test the station's memory-only bus. The first terminal runs the station.
-
-```sh
-cd station
-./Preview.command --no-browser
-```
-
-In the second terminal, install the gateway, verify the tests, then enter the loopback URL printed by the first terminal.
-
-```sh
-cd controller
-npm ci
-npm test
-read -r STATION
-node gateway.mjs --preview "$STATION"
-```
-
-Paste the private board code at the hidden prompt. Use the same meeting workflow as the standalone simulator. Preview checks the
-station mode before opening a control socket. Use Ctrl+C in the gateway and then in the station to exit.
-
-## Supervised USB operation
-
-Use the matched Variant E arm and its own calibrated station. A different assembly requires its own reference pose, encoder mapping, travel envelope and clearance verification. Keep a local operator with a physical power cutoff, a clear work area and support for the links and phone. Network Stop depends on communication and station power.
-
-1. Close the local movement controls and other USB clients. Start the matched, supported arm in a clear pose. In the first terminal, from `station`, run `./Start\ USB.command --no-browser`.
-2. From `controller` in the second terminal, run the commands below. Enter the station URL shown in the first terminal, then the
-   private board code at the hidden prompt. Confirm the trusted relay address and operator before authorizing a hardware session.
-3. Verify six measured joints and the live image. The gateway starts with operator control inactive. The operator explicitly enables torque, or acquires control if the joints already hold. The station must confirm all six holds before motion. Resolve blocked poses or alarms at the arm.
-4. Use **Stop** before leaving. The servos can continue holding. Disconnect the gateway with Ctrl+C. Handle torque release locally with the arm supported.
+The packaging script runs on macOS and checks the signed Board archive against the release manifest.
+Prepare the private runtimes for all selected targets, configure the [release variables](#updates), then run these
+commands from `controller/` for the Windows installer.
 
 ```sh
-read -r STATION
-node gateway.mjs --station "$STATION" --allow-motion
+python3 -B runtime/prepare.py "$STATION_ARCHIVE" --target win32-x64 --target win32-arm64
+npm run release
+npm run package -- win
 ```
 
-Optionally add `--allow-release` while a local operator can support the entire arm and phone for release. This delegates the torque-off command to the remote operator. Stop movement first. The desktop asks for confirmation and the gateway checks for a stationary arm.
-
-The station retains its encoder configuration, thermal checks, communication checks, ownership and per-write travel checks. The gateway reads the six reference offsets from the local 1.6-E movement page and uses the station's current command envelope. It exchanges measured counts only with that loopback service. The relay sees operator commands and telemetry in degrees and millimetres. Changing the arm requires a new calibration.
+Other packaging targets are `mac-x64`, `mac-arm64`, `linux-x64` and `linux-arm64`. With every runtime prepared,
+run `npm run package` to produce all five packages and `SHA256SUMS` under `dist/018/` for version 0.1.8.
+The Windows installer is unsigned and the macOS packages use ad hoc signing. The signed update archive has
+its own verification key. Share the private platform packages only with the operator of this calibrated arm.
 
 ## Device protocol, version 1
 
-The phone generates `tilto1.<origin>.<id>.<deviceToken>`. Split on the three dots. Decode the origin as unpadded base64url to
-recover the canonical server origin, including any custom port. Use the 12-character ID and 43-character device token as supplied.
-Keep the entire code private. Legacy links carry the same fields as `https://<server>/meetings/<id>#device=<token>`.
+The phone generates `tilto1.<origin>.<id>.<deviceToken>`. The origin is a canonical HTTPS origin including any custom port,
+encoded as unpadded base64url. HTTP loopback works for local tests. The meeting ID is 12 characters and each token is 43 characters.
 
-Connect to `wss://<server>/control/v1/<id>/device`. The operator connects to the matching `/operator` endpoint. Each sends a first
-text frame `{"type":"auth","token":"…"}` using its own role token. The relay sends `{"type":"presence","online":true}` or `false`
-on connection and each peer change.
+1. Connect the board to `wss://<server>/control/v1/<id>/device` and send `{"type":"auth","token":"<deviceToken>"}`.
+2. The relay sends `{"type":"paired","token":"<operatorToken>"}` privately to the board before its first presence message.
+   The board app constructs `tilto-control1.<origin>.<id>.<operatorToken>` for the remote operator.
+3. The receiver obtains `<id>.<viewToken>` from the phone. It checks the control code’s origin and meeting ID,
+   connects to the matching `/operator` endpoint and sends `{"type":"auth","token":"<operatorToken>","viewToken":"<viewToken>"}`.
+4. The relay sends `{"type":"presence","online":true}` when both peers are present and the camera sends video.
+   Offline presence stops movement and invalidates queued commands. See the [relay protocol](../server/README.md#control)
+   for the reconnect and revocation rules.
 
 Send a state about every 50 ms while the operator is present. The following values illustrate the wire format.
 

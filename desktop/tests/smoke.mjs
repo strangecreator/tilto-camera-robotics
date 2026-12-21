@@ -138,11 +138,37 @@ async function preferences(page, url) {
   await page.locator('#settings').click()
 }
 
+async function checkPairing(page, url) {
+  const meeting = 'testing-room.' + 'v'.repeat(43)
+  const server = Buffer.from(url).toString('base64url')
+  const board = ['tilto1', server, 'testing-room', 'd'.repeat(43)].join('.')
+  const grant = ['tilto-control1', server, 'another-room', 'o'.repeat(43)].join('.')
+
+  const code = page.getByRole('textbox', { name: 'Control code' })
+  assert(await code.isVisible())
+  assert(await page.locator('#pairArm').isHidden())
+  assert(await page.locator('#unpairArm').isHidden())
+  await page.locator('#link').fill(meeting)
+  await code.fill(board)
+  await page.locator('#join').click()
+  assert.match(await page.locator('#message').textContent(), /control code from the board app/)
+
+  await code.fill(grant)
+  await code.press('Enter')
+  assert.match(await page.locator('#message').textContent(), /different meeting/)
+  assert.equal(await page.locator('#connection').textContent(), 'Offline')
+  assert(await page.locator('#torque').isDisabled())
+  assert(await page.evaluate(() => !JSON.stringify(localStorage).includes('testing-room')))
+  await code.clear()
+  await page.locator('#link').clear()
+}
+
 async function exercise(url, calls) {
   const { instance, page } = await start()
 
   try {
     await preferences(page, url)
+    await checkPairing(page, url)
     assert.deepEqual(calls, ['/updates/latest.json'])
     calls.length = 0
 

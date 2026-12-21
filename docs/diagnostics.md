@@ -1,6 +1,8 @@
 # Meeting diagnostics
 
-For a slow or black picture, check the phone preview first. Keep the meeting page visible. Note the approximate time and time zone of the interruption.
+For a slow or black picture, check the phone preview first. Keep the meeting page visible.
+For a pairing or motion issue, collect the [Tilto Board logs](#tilto-board) from the USB computer alongside the receiver export.
+In either case, note the approximate time and time zone of the interruption. Keep all three codes private.
 
 ## Find a session
 
@@ -17,9 +19,53 @@ node scripts/diagnose.mjs < "$FILE"
 
 The report orders events by UTC. For a relay host on another time zone, run Node with `TZ` set to the relay's time zone.
 An export's random `client` value identifies one call on that device. Find it in the server report and use the matching `room` label
-to follow all three sides. Client clocks can differ. The report uses monotonic elapsed time for per-device rates and sequence numbers to deduplicate retries.
+to follow the phone, receiver and relay. Client clocks can differ. The report uses monotonic elapsed time for per-device rates and sequence numbers to deduplicate retries.
 
-## Read the evidence
+## Tilto Board
+
+On the computer connected by USB, select **Open logs** in Tilto Board. The app creates its log folder
+under `app.getPath('userData')/logs` on startup, before scanning ports or pairing.
+Files use JSON Lines, one event per line. Look for both files from the affected session.
+
+| File | Contents |
+| --- | --- |
+| `*-board-000.jsonl`, `*-board-001.jsonl`, … | App version and platform, USB discovery, station checks, relay connection, pairing, operator presence, control input, joint readings, targets, stops, updates and shutdown |
+| `*-station.jsonl` | Local station events and motor sensor readings for each USB or simulated session |
+
+The board app uses UTC timestamps and splits its log into numbered parts at about 16 MiB.
+Keep adjacent parts covering the incident. Match the station file to the connection time on the USB computer.
+The station records sensor readings locally. The app records validated control fields and samples joint state on status changes,
+about every 100 ms while moving and every second at rest. The `simulated` field identifies a test session.
+The app and station logs stay on the USB computer. Keep them private because they contain hardware and movement data.
+The board app excludes pairing codes, clipboard contents and raw socket frames from these logs.
+A normal station exit records `station_exit` with code 0. A null exit code can also result from the five-second shutdown timeout.
+Read these JSONL files directly. The `diagnose.mjs` script above processes relay journals and receiver exports.
+
+### Trace a failed connection
+
+1. Check `scan` and `ports`. A `compatible` count of zero points to USB discovery or adapter identity.
+   Check the data cable, driver and serial number. For `station_ready` without `verified`, inspect the station file
+   for power, port ownership and motor feedback.
+2. Find `relay_open` and `paired` on the board. On the relay, match the same time to `device auth_start`,
+   `device open` and `device paired`. A rejected device credential calls for the **Arm board code** from the live phone meeting.
+3. Look for `operator open` on the relay and `presence` with `online: true` on the board.
+   The receiver needs the phone’s **Meeting code** and the current **Control code** from Tilto Board.
+   The relay waits for fresh video before enabling traffic. The operator then needs current telemetry and must
+   turn **Torque** on or choose **Acquire** if already holding.
+4. For interrupted motion, compare the `tick` and `seq` fields of each `input` entry with nearby `state` entries.
+   The `age` field measures the time since the board sent the echoed tick, in milliseconds.
+   The measured joints are `joints` and the planner goals are `target`. Look for `expired_input`, `ignored_sequence`,
+   `stop`, `relay_closed` and `disconnect`. The control deadline is 500 ms from the echoed telemetry tick.
+
+| Relay event | What to check |
+| --- | --- |
+| `auth_rejected` | Role, meeting and current code. A board reconnect changes the control code. |
+| `role_unavailable` | Another board or operator already holds that role. |
+| `pair_failed` | The relay failed to deliver the private grant to the board. Check connectivity and pair again. |
+| `revoked` | The board session closed. Obtain the new control code after reconnecting it. |
+| `queue_full`, `expired`, `write_deadline`, `no_ping_reply` | Check network delay, the receiving process and computer sleep. |
+
+## Read the media evidence
 
 | Observation | Check next |
 | --- | --- |
@@ -38,7 +84,7 @@ The relay counts video packets, marker bits, bytes and forwarding failures every
 The phone reports camera permission errors as 102 and capture failures as 103. Codes 111 and 112 identify the wake lock
 and camera restart. Microphone permission, capture and sender failures use 113, 114 and 115 respectively.
 
-## Storage
+## Phone, receiver and relay storage
 
 The relay receives reports for authenticated meetings. A separate random label identifies each room and publisher connection.
 The records contain numeric counters, event codes and timestamps. Media, meeting links, credentials, exception text and motor commands stay out of these records.

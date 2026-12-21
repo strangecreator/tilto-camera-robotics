@@ -1,7 +1,10 @@
 {
   "name": "@tilto/arm-gateway",
-  "version": "0.1.6",
+  "version": "0.1.8",
   "private": true,
+  "productName": "Tilto Board",
+  "author": "Tilto Camera Robotics",
+  "main": "shell/launch.cjs",
   "description": "Variant E WebSocket bridge for the Tilto USB station and a memory-only simulator",
   "engines": {
     "node": ">=22.12"
@@ -9,13 +12,19 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "simulate": "node gateway.mjs --simulate"
+    "start": "node tools/app.mjs run",
+    "package": "node tools/pack.mjs",
+    "simulate": "node gateway.mjs --simulate",
+    "bundle": "node tools/app.mjs bundle",
+    "release": "node tools/app.mjs release",
+    "smoke": "node tools/smoke.mjs"
   },
   "dependencies": {
     "three": "0.180.0",
     "ws": "8.23.4"
   },
   "devDependencies": {
+    "esbuild": "0.28.2",
     "prettier": "3.10.3"
   }
 }

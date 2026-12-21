@@ -52,27 +52,29 @@
       </header>
       <div class="scroller" id="controls">
         <section>
-          <form class="row" id="joinForm">
-            <input
-              type="text"
-              autocomplete="off"
-              spellcheck="false"
-              id="link"
-              aria-label="Meeting code"
-              placeholder="Meeting code"
-              required
-            />
-            <button type="submit" class="mint" id="join">Join</button>
-          </form>
           <div class="row" id="inCall" hidden>
             <span id="id"></span><button id="audio">Mute</button><button id="leave">Leave</button>
           </div>
+          <form id="joinForm" autocomplete="off">
+            <input id="link" type="text" spellcheck="false" aria-label="Meeting code" placeholder="Meeting code" required />
+            <input
+              id="controlCode"
+              type="text"
+              spellcheck="false"
+              aria-label="Control code"
+              placeholder="Control code (optional)"
+              aria-describedby="message"
+            />
+            <button type="submit" class="mint" id="join">Join</button>
+            <button type="submit" class="mint" id="pairArm" hidden>Pair arm</button>
+          </form>
           <p id="message" role="status" hidden></p>
         </section>
         <section>
           <div class="row">
             <h2>Arm</h2>
             <span id="device" class="tag">Unpaired</span>
+            <button id="unpairArm" title="Stop and disconnect arm controls" hidden>Unpair</button>
           </div>
           <div class="row">
             <button id="torque" class="flex toggle" role="switch" aria-checked="false" disabled>

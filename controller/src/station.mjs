@@ -336,10 +336,13 @@ export class Station {
   }
 }
 
-export async function openStation(value, canRelease, finish, mode) {
+export async function openStation(value, canRelease, finish, mode, secret, signal) {
+  const headers = secret ? { 'X-Tilto-Station': secret } : {}
   const { origin, host } = stationAddress(value)
   async function get(path) {
-    const res = await fetch(origin + path, { redirect: 'error', signal: AbortSignal.timeout(6000) })
+    const timeout = AbortSignal.timeout(6000)
+    const abort = signal ? AbortSignal.any([signal, timeout]) : timeout
+    const res = await fetch(origin + path, { redirect: 'error', signal: abort, headers })
     if (!res.ok) throw Error('Station unavailable')
     return res
   }
@@ -360,6 +363,7 @@ export async function openStation(value, canRelease, finish, mode) {
   return new Promise((resolve, reject) => {
     const socket = new WebSocket('ws://' + host + '/control', 'manual.' + token, {
       origin,
+      headers,
       maxPayload: 128 * 1024,
       perMessageDeflate: false
     })
@@ -381,6 +385,8 @@ export async function openStation(value, canRelease, finish, mode) {
 
     socket.once('error', fail)
     socket.once('close', fail)
+    if (signal?.aborted) return fail()
+    signal?.addEventListener('abort', fail, { once: true })
     socket.on('message', (data) => {
       try {
         const f = JSON.parse(data.toString())

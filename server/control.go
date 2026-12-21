@@ -13,17 +13,23 @@ import (
 )
 
 type client struct {
-	room, role string
-	out        chan message
-	ended      chan struct{}
-	stop       context.CancelFunc
-	generation atomic.Uint64
+	room, role    string
+	operatorToken string
+	out           chan message
+	ended         chan websocket.CloseError
+	stop          context.CancelFunc
+	generation    atomic.Uint64
 }
 
 type message struct {
 	data       []byte
 	deadline   time.Time
 	generation uint64
+}
+
+// Called once while removing the client from its room. The writer handles the handshake outside the room lock.
+func (c *client) end(code websocket.StatusCode, reason string) {
+	c.ended <- websocket.CloseError{Code: code, Reason: reason}
 }
 
 func (c *client) event(name string) {
@@ -79,14 +85,14 @@ func (c *client) write(ctx context.Context, conn *websocket.Conn) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-c.ended:
-			conn.Close(websocket.StatusNormalClosure, "Meeting ended")
+		case end := <-c.ended:
+			conn.Close(end.Code, end.Reason)
 			return
 		case msg := <-c.out:
 			// End the session before processing any queued movement.
 			select {
-			case <-c.ended:
-				conn.Close(websocket.StatusNormalClosure, "Meeting ended")
+			case end := <-c.ended:
+				conn.Close(end.Code, end.Reason)
 				return
 			default:
 			}
@@ -110,24 +116,109 @@ func (c *client) write(ctx context.Context, conn *websocket.Conn) {
 	}
 }
 
-func authenticate(conn *websocket.Conn, ctx context.Context, key string) bool {
+func (m *room) readCredential(ctx context.Context, conn *websocket.Conn, role string) string {
 	timeout, cancel := context.WithTimeout(ctx, 4*time.Second)
 	defer cancel()
 
-	var auth struct{ Type, Token string }
 	kind, data, err := conn.Read(timeout)
-	return err == nil && kind == websocket.MessageText && json.Unmarshal(data, &auth) == nil && auth.Type == "auth" && equal(auth.Token, key)
+	if err != nil || kind != websocket.MessageText {
+		return ""
+	}
+
+	auth, ok := fields(data)
+	var token string
+	if !ok || string(auth["type"]) != `"auth"` || json.Unmarshal(auth["token"], &token) != nil {
+		return ""
+	}
+
+	// Operators need the meeting code and the control code for the same room.
+	if role == "operator" {
+		var view string
+		if len(auth) != 3 || json.Unmarshal(auth["viewToken"], &view) != nil || !equal(view, m.keys.View) {
+			return ""
+		}
+	} else if len(auth) != 2 {
+		return ""
+	}
+	return token
 }
 
-// Only the relay announces peer presence. Decode the exact lowercase key
-// that the controller uses, even for JSON with similarly spelled keys.
+// The device socket owns the only operator credential. Validate it and reserve the slot under one lock
+// so a handshake started before a board reconnect cannot enter the replacement session.
+func (m *room) attachControl(c *client, key string) string {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if key == "" {
+		return "Invalid control credential"
+	}
+
+	if c.role == "device" {
+		if !equal(key, m.keys.Device) {
+			return "Invalid control credential"
+		}
+		if m.closed || m.device != nil {
+			return "Control role unavailable"
+		}
+
+		c.operatorToken = token(32)
+		m.device = c
+		c.presence(false)
+		return ""
+	}
+
+	if m.device == nil || !equal(key, m.device.operatorToken) {
+		return "Invalid control credential"
+	}
+	if m.closed || m.operator != nil {
+		return "Control role unavailable"
+	}
+
+	m.operator = c
+	c.presence(!m.mediaPaused)
+	if !m.mediaPaused {
+		m.device.presence(true)
+	}
+	return ""
+}
+
+func (m *room) detachControl(c *client) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	switch c {
+	case m.device:
+		m.device = nil
+		if m.operator != nil {
+			m.operator.end(websocket.StatusPolicyViolation, "Board disconnected")
+			m.operator = nil
+		}
+	case m.operator:
+		m.operator = nil
+		if m.device != nil {
+			m.device.presence(false)
+		}
+	}
+}
+
+// Send the private grant directly to this device before the presence queue can start.
+// Presence resets invalidate queued motor commands independently of the pairing grant.
+func (c *client) grant(ctx context.Context, conn *websocket.Conn) error {
+	timeout, cancel := context.WithTimeout(ctx, 4*time.Second)
+	defer cancel()
+
+	data, _ := json.Marshal(map[string]string{"type": "paired", "token": c.operatorToken})
+	return conn.Write(timeout, websocket.MessageText, data)
+}
+
+// Pairing and presence messages originate only at the relay.
 func controlFrame(data []byte) []byte {
-	var message map[string]json.RawMessage
+	message, ok := fields(data)
 	var kind string
-	if json.Unmarshal(data, &message) != nil || json.Unmarshal(message["type"], &kind) != nil {
+	if !ok || json.Unmarshal(message["type"], &kind) != nil {
 		return nil
 	}
-	if kind == "" || kind == "auth" || kind == "presence" {
+	if kind == "" || kind == "auth" || kind == "presence" || kind == "paired" {
 		return nil
 	}
 
@@ -151,7 +242,7 @@ func controlFrame(data []byte) []byte {
 
 func (m *room) setMediaPausedLocked(paused bool) {
 	// A connected publisher can have a stopped camera and a working microphone.
-	paused = paused || m.cameraOff || m.awaitingVideo
+	paused = paused || m.cameraOff
 	if m.mediaPaused == paused {
 		return
 	}
@@ -171,10 +262,10 @@ func (s *relay) control(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	slot, peer, key := &m.operator, &m.device, m.keys.Operator
+	slot, peer := &m.operator, &m.device
 	switch r.PathValue("role") {
 	case "device":
-		slot, peer, key = &m.device, &m.operator, m.keys.Device
+		slot, peer = &m.device, &m.operator
 	case "operator":
 	default:
 		fail(w, 404, "Unknown role")
@@ -191,38 +282,35 @@ func (s *relay) control(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	if !authenticate(conn, ctx, key) {
-		conn.Close(websocket.StatusPolicyViolation, "Invalid control credential")
+	c := &client{
+		room: m.trace, role: r.PathValue("role"), stop: cancel,
+		out: make(chan message, 12), ended: make(chan websocket.CloseError, 1),
+	}
+	c.event("auth_start")
+	if reason := m.attachControl(c, m.readCredential(ctx, conn, c.role)); reason != "" {
+		if reason == "Control role unavailable" {
+			c.event("role_unavailable")
+		} else {
+			c.event("auth_rejected")
+		}
+		conn.Close(websocket.StatusPolicyViolation, reason)
 		return
 	}
-
-	c := &client{room: m.trace, role: r.PathValue("role"), out: make(chan message, 12), ended: make(chan struct{}), stop: cancel}
-	m.mu.Lock()
-	if m.closed || *slot != nil {
-		m.mu.Unlock()
-		conn.Close(websocket.StatusPolicyViolation, "Control role unavailable")
-		return
-	}
-	*slot = c
-	c.presence(*peer != nil && !m.mediaPaused)
-	if *peer != nil && !m.mediaPaused {
-		(*peer).presence(true)
-	}
-	m.mu.Unlock()
 
 	c.event("open")
 	defer c.event("close")
-	defer func() {
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		if *slot != c {
+	if c.role == "device" {
+		defer c.event("revoked")
+	}
+	defer m.detachControl(c)
+
+	if c.role == "device" {
+		if err := c.grant(ctx, conn); err != nil {
+			c.event("pair_failed")
 			return
 		}
-		*slot = nil
-		if *peer != nil {
-			(*peer).presence(false)
-		}
-	}()
+		c.event("paired")
+	}
 
 	go c.ping(ctx, conn)
 	go c.write(ctx, conn)
@@ -235,6 +323,8 @@ func (s *relay) control(w http.ResponseWriter, r *http.Request) {
 
 		if data = controlFrame(data); kind != websocket.MessageText || !limit.Allow() || data == nil {
 			c.event("invalid_input")
+			// Revoke access before waiting for a misbehaving peer to acknowledge the close.
+			m.detachControl(c)
 			conn.Close(websocket.StatusPolicyViolation, "Invalid control frame or rate")
 			return
 		}

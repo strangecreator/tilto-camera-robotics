@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { pairing } from '../controller/src/pairing.mjs'
-import { boardCode, invite, meetingCode, parseInvite } from '../shared/meeting.js'
+import { boardCode, invite, meetingCode, parseInvite, parseControlCode } from '../shared/meeting.js'
 
 const room = {
   id: 'testing-room',
@@ -47,10 +47,14 @@ test('board codes stay separate from viewing and operating credentials', () => {
     assert.equal(code.includes(credential), false)
   }
   assert.throws(() => parseInvite(code, room.origin))
+  assert.throws(() => parseControlCode(code, room))
   assert.throws(() => boardCode({ ...room, deviceToken: undefined }))
   assert.throws(() => boardCode({ ...room, id: 'too-short' }))
 
-  for (const input of [meetingCode(room), invite(room, room.origin), invite(room, room.origin, false), room.publishToken]) {
+  const grant = makeCode(room.origin).replace('tilto1', 'tilto-control1').replace(room.deviceToken, room.operatorToken)
+  assert.equal(parseControlCode(grant, room), room.operatorToken)
+
+  for (const input of [meetingCode(room), invite(room, room.origin), grant, room.publishToken]) {
     assert.throws(() => pairing(input))
   }
 })

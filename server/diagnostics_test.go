@@ -77,6 +77,7 @@ func TestDiagnosticRoutes(t *testing.T) {
 	journal := captureJournal(t)
 	s, url := fixture(t, config{})
 	keys := createTest(t, url, "")
+	_, grant := pairBoard(t, url, keys)
 	s.mu.Lock()
 	trace := s.rooms[keys.ID].trace
 	s.mu.Unlock()
@@ -87,17 +88,17 @@ func TestDiagnosticRoutes(t *testing.T) {
 	body := []byte(sampleBatch)
 	request(t, "POST", publish, keys.View, body, 403)
 	request(t, "POST", subscribe, keys.Publish, body, 403)
-	request(t, "POST", subscribe, keys.Operator, body, 403)
+	request(t, "POST", subscribe, grant, body, 403)
 	request(t, "POST", subscribe, "", body, 403)
 	request(t, "POST", base+"/other/diagnostics", keys.View, body, 404)
 	request(t, "POST", subscribe, keys.View, bytes.Repeat([]byte(" "), (16<<10)+1), 413)
 	request(t, "POST", subscribe, keys.View, []byte(strings.Replace(sampleBatch, "sample", keys.Device, 1)), 400)
 	request(t, "POST", publish, keys.Publish, body, 200)
 	request(t, "POST", subscribe, keys.View, body, 200)
-	request(t, "POST", base+"/publish", keys.Publish, []byte(keys.Operator), 400)
+	request(t, "POST", base+"/publish", keys.Publish, []byte(grant), 400)
 
 	text := journal.text()
-	for _, secret := range []string{keys.ID, keys.Device, keys.Operator, keys.Publish, keys.View} {
+	for _, secret := range []string{keys.ID, keys.Device, grant, keys.Publish, keys.View} {
 		if strings.Contains(text, secret) {
 			t.Fatal("credential or meeting ID in journal")
 		}

@@ -89,9 +89,6 @@ func (m *room) forward(p *publication, remote *webrtc.TrackRemote) {
 		p.ssrc = remote.SSRC()
 		p.video, _ = webrtc.NewTrackLocalStaticRTP(p.codec.RTPCodecCapability, "video", "camera")
 		local = p.video
-		if p.pc.ConnectionState() == webrtc.PeerConnectionStateConnected {
-			m.setMediaPausedLocked(false)
-		}
 	}
 	m.mu.Unlock()
 	if local == nil {
@@ -203,8 +200,9 @@ func (m *room) watch(pc *webrtc.PeerConnection, p *publication, publish bool) {
 			if publish {
 				m.mu.Lock()
 				// Pion may dispatch callbacks out of order or after a replacement.
-				if m.source == p && p.video != nil {
-					m.setMediaPausedLocked(pc.ConnectionState() != webrtc.PeerConnectionStateConnected)
+				// Only sendVideo can restore control after a fresh frame.
+				if m.source == p && pc.ConnectionState() != webrtc.PeerConnectionStateConnected {
+					m.setMediaPausedLocked(true)
 				}
 				m.mu.Unlock()
 			} else if hasVideo && state == webrtc.PeerConnectionStateConnected {

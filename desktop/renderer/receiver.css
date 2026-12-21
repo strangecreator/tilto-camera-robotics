@@ -166,9 +166,29 @@ button.mint {
 button.mint:hover:enabled {
   background: #b3fae3;
 }
-#join {
+#joinForm {
+  display: grid;
+  gap: 9px;
+  grid-template-columns: minmax(0, 1fr);
+}
+#inCall:not([hidden]) + #joinForm {
+  margin-top: 11px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+#joinForm input {
+  -webkit-text-security: disc;
+}
+#joinForm input::placeholder {
+  -webkit-text-security: none;
+}
+#join,
+#pairArm {
   height: 38px;
-  min-width: 65px;
+}
+#unpairArm {
+  font-size: 12px;
+  padding: 5px 9px;
+  margin-left: 4px;
 }
 .tag,
 #id,

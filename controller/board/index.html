@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tilto Board</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="panel.js"></script>
+  </head>
+  <body>
+    <header>
+      <img src="tilto-horizontal.svg" alt="Tilto Camera Robotics" width="147" height="49" />
+      <div class="row">
+        <span id="badge" role="status">Starting</span>
+        <button id="settings" class="icon" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="preferences">
+          <svg aria-hidden="true" viewBox="0 0 24 24">
+            <path d="M3 7h3m5 0h10M3 17h10m5 0h3" />
+            <circle cx="8.5" cy="7" r="2.5" />
+            <circle cx="15.5" cy="17" r="2.5" />
+          </svg>
+        </button>
+      </div>
+    </header>
+    <main>
+      <form id="setup">
+        <h1>Connect arm</h1>
+        <div>
+          <label for="port">USB board</label>
+          <div class="row">
+            <select id="port" required aria-describedby="hint"></select>
+            <button type="button" class="icon" title="Refresh USB ports" aria-label="Refresh USB ports" id="scan">
+              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 5v5h-5m5 0A8 8 0 1 0 19 16" /></svg>
+            </button>
+          </div>
+          <p id="hint" hidden></p>
+        </div>
+        <div>
+          <label for="code">Arm board code</label>
+          <input id="code" type="password" placeholder="Paste from the phone" required autocomplete="off" maxlength="2048" />
+          <p id="origin" hidden></p>
+        </div>
+        <label id="permission"><input type="checkbox" id="release" /> Allow remote torque release</label>
+        <button id="connect" class="mint" disabled>Connect</button>
+      </form>
+
+      <section id="progress" hidden>
+        <h1 id="stage">Checking motors…</h1>
+        <button type="button" id="cancel">Cancel</button>
+      </section>
+
+      <section id="connected" hidden>
+        <h1 id="title">Arm connected</h1>
+        <div>
+          <label for="control">Control code</label>
+          <div class="row">
+            <input id="control" readonly spellcheck="false" aria-describedby="help" />
+            <button type="button" class="mint" id="copy">Copy code</button>
+          </div>
+          <p id="help">Send this and the phone’s meeting code to the operator.</p>
+        </div>
+        <dl>
+          <div>
+            <dt>Operator</dt>
+            <dd id="operator">Waiting</dd>
+          </div>
+          <div>
+            <dt>Motors holding</dt>
+            <dd id="holding">—</dd>
+          </div>
+        </dl>
+        <p id="notice" role="status" hidden></p>
+        <button id="stop" type="button">Stop and disconnect</button>
+      </section>
+      <p role="alert" id="error" hidden></p>
+      <p role="alert" id="failedLog" hidden>Logs unavailable. Check disk space and folder permissions.</p>
+    </main>
+    <section id="updates">
+      <div class="row">
+        <div>
+          <h2>Software updates</h2>
+          <p id="updateStatus" role="status"></p>
+        </div>
+        <button id="check" type="button">Check for updates</button>
+        <button id="update" type="button" class="mint" hidden>Update</button>
+      </div>
+      <form id="preferences" hidden>
+        <div>
+          <label for="feed">Update directory</label>
+          <input id="feed" type="url" autocomplete="off" spellcheck="false" maxlength="2048" required />
+          <p role="alert" id="settingsError" hidden></p>
+        </div>
+        <div class="row">
+          <button type="button" id="discard" disabled>Cancel</button>
+          <button id="save" class="mint" disabled>Save</button>
+        </div>
+      </form>
+    </section>
+    <footer>
+      <span>TILTO BOARD <span id="version"></span></span>
+      <button id="logs" type="button">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 19V5a1 1 0 0 1 1-1h5l3 3h8a1 1 0 0 1 1 1v11H3Z" /></svg>
+        Open logs
+      </button>
+    </footer>
+  </body>
+</html>

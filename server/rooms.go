@@ -12,17 +12,17 @@ import (
 	"sync"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/pion/ice/v4"
 	"github.com/pion/webrtc/v4"
 	"golang.org/x/time/rate"
 )
 
 type credentials struct {
-	ID       string `json:"id"`
-	Publish  string `json:"publishToken"`
-	View     string `json:"viewToken"`
-	Device   string `json:"deviceToken"`
-	Operator string `json:"operatorToken"`
+	ID      string `json:"id"`
+	Publish string `json:"publishToken"`
+	View    string `json:"viewToken"`
+	Device  string `json:"deviceToken"`
 }
 
 type room struct {
@@ -32,7 +32,6 @@ type room struct {
 	mu                  sync.Mutex
 	videoGate           sync.Mutex
 	cameraOff           bool
-	awaitingVideo       bool
 	closed, mediaPaused bool
 	created, idleSince  time.Time
 	source              *publication
@@ -131,10 +130,10 @@ func (s *relay) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	keys := credentials{ID: token(9), Publish: token(32), View: token(32), Device: token(32), Operator: token(32)}
+	keys := credentials{ID: token(9), Publish: token(32), View: token(32), Device: token(32)}
 	now := time.Now()
 	m := &room{
-		keys: keys, trace: token(8), created: now, idleSince: now,
+		keys: keys, trace: token(8), created: now, idleSince: now, mediaPaused: true,
 		viewers: make(map[*webrtc.PeerConnection]bool),
 		reports: map[string]*rate.Limiter{
 			"publish":   rate.NewLimiter(2, 8),
@@ -198,11 +197,15 @@ func (m *room) clearLocked() []*webrtc.PeerConnection {
 	clear(m.viewers)
 
 	if m.operator != nil {
-		close(m.operator.ended)
+		if m.closed {
+			m.operator.end(websocket.StatusNormalClosure, "Meeting ended")
+		} else {
+			m.operator.end(websocket.StatusInternalError, "Camera reconnecting")
+		}
 		m.operator = nil
 	}
 	if m.closed && m.device != nil {
-		close(m.device.ended)
+		m.device.end(websocket.StatusNormalClosure, "Meeting ended")
 		m.device = nil
 	} else if !m.closed {
 		// A new publisher can reuse the room. Keep the paired gateway but

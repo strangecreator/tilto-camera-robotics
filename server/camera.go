@@ -51,7 +51,6 @@ func (m *room) switchCamera(off bool) {
 	var request *publication
 	if changed {
 		m.cameraOff = off
-		m.awaitingVideo = true
 		m.setMediaPausedLocked(true)
 		if !off && m.source != nil && m.source.video != nil {
 			request = m.source
@@ -76,12 +75,11 @@ func (m *room) sendVideo(p *publication, packet *rtp.Packet) error {
 	}
 
 	err := p.video.WriteRTP(packet)
-	if m.awaitingVideo && err == nil && packet.Marker && len(packet.Payload) > 0 {
+	if err == nil && packet.Marker && len(packet.Payload) > 0 {
 		// Restore presence only after forwarding a complete frame boundary from the current publisher.
 		m.mu.Lock()
-		if m.source == p {
-			m.awaitingVideo = false
-			m.setMediaPausedLocked(p.pc.ConnectionState() != webrtc.PeerConnectionStateConnected)
+		if m.source == p && m.mediaPaused && p.pc.ConnectionState() == webrtc.PeerConnectionStateConnected {
+			m.setMediaPausedLocked(false)
 		}
 		m.mu.Unlock()
 	}

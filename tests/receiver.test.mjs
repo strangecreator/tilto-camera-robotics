@@ -1,20 +1,47 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { invite, meetingCode, parseInvite, serverAddress } from '../shared/meeting.js'
 import { estimate, Stabilizer } from '../desktop/renderer/stabilizer.js'
+import { invite, meetingCode, parseInvite, parseControlCode, serverAddress } from '../shared/meeting.js'
 
 const origin = 'https://camera.example'
-const room = { origin, id: 'testing-room', viewToken: 'v'.repeat(43), operatorToken: 'o'.repeat(43) }
+const room = { origin, id: 'testing-room', viewToken: 'v'.repeat(43) }
+const operatorToken = 'o'.repeat(43)
+const server = Buffer.from(origin).toString('base64url')
+const control = ['tilto-control1', server, room.id, operatorToken].join('.')
 
-test('a private link and code grant equal access, with all credentials in the fragment', () => {
-  const full = invite(room, origin)
+test('a meeting link and code only grant video access, including legacy invitations', () => {
+  const legacy = { ...room, operatorToken }
+  const full = invite(legacy, origin)
+  const code = meetingCode(legacy)
+
+  assert.equal(full, origin + '/meetings/' + room.id + '#view=' + room.viewToken)
+  assert.equal(code, room.id + '.' + room.viewToken)
   assert.deepEqual(parseInvite(full), room)
-  assert.deepEqual(parseInvite(meetingCode(room), origin), room)
-  assert.equal(full.split('#')[0], origin + '/meetings/' + room.id)
-  assert.equal(parseInvite(invite(room, origin, false)).operatorToken, null)
+  assert.deepEqual(parseInvite(code, origin), room)
+  assert.deepEqual(parseInvite(full + '&operator=' + operatorToken), room)
+  assert.deepEqual(parseInvite(code + '.' + operatorToken, origin), room)
   assert.throws(() => parseInvite(room.id, origin))
-  assert.throws(() => parseInvite(meetingCode(room)))
+  assert.throws(() => parseInvite(code))
+  assert.throws(() => parseInvite(control, origin))
+})
+
+test('the board grant is specific to one server and one meeting', () => {
+  assert.equal(parseControlCode('  ' + control + '\n', room), operatorToken)
+  assert.throws(() => parseControlCode(control, { ...room, origin: origin + ':8443' }), /different meeting server/)
+  assert.throws(() => parseControlCode(control, { ...room, id: 'another-room' }), /different meeting/)
+
+  for (const invalid of [
+    control.replace(server, server + '='),
+    control.replace('tilto-control1', 'tilto1'),
+    control.slice(0, -1),
+    control + '.other',
+    operatorToken,
+    meetingCode(room),
+    invite(room, origin)
+  ]) {
+    assert.throws(() => parseControlCode(invalid, room), /control code from the board app/)
+  }
 })
 
 test('links and server settings reject insecure remote origins and embedded credentials', () => {

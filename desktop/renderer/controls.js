@@ -26,7 +26,7 @@ export function confirmAction(title, text, label, action) {
   el('back').focus()
 }
 
-export function controls(settings, output, videoReady, showMessage, log) {
+export function controls(settings, output, videoReady, showMessage, log, unpair) {
   let socket,
     retry,
     last,
@@ -39,11 +39,11 @@ export function controls(settings, output, videoReady, showMessage, log) {
     focusLost = false
   let paired = false,
     acquiring = false,
-    blocked = false,
     joint,
     lastAcquisition = 0
   const keyboard = new Set()
   const held = new Map()
+  const reconnecting = 'Reconnecting controls…'
   const canSend = () => socket?.readyState === WebSocket.OPEN && last && performance.now() - received < 450
   const looking = () => document.pointerLockElement === stage
   const focused = () => !focusLost && !document.hidden && !el('question').open && el('preferences').hidden
@@ -124,10 +124,10 @@ export function controls(settings, output, videoReady, showMessage, log) {
       ? 'Simulated'
       : online
         ? 'Connected'
-        : paired
-          ? 'Waiting'
-          : blocked
-            ? 'View only'
+        : socket && !paired
+          ? 'Pairing'
+          : !el('unpairArm').hidden
+            ? 'Waiting'
             : 'Unpaired'
     label.className = state?.simulated ? 'tag simulated' : online ? 'tag live' : 'tag'
     el('armStatus').hidden = !state
@@ -148,30 +148,32 @@ export function controls(settings, output, videoReady, showMessage, log) {
 
   function disconnect() {
     clearTimeout(retry)
+    retry = null
     stop()
     if (socket) log('control_close', { reason: 1 })
     socket?.close()
     socket = last = null
-    paired = blocked = false
+    paired = false
     draw()
   }
 
-  function connect(room, attempt = 0) {
-    disconnect()
-    if (!attempt) showMessage('')
-    if (!room.operatorToken) {
-      blocked = true
-      draw()
-      return
-    }
+  function connect(room, token, attempt = 0) {
+    // Live may fire again after a brief pause. Keep one control connection per viewer.
+    if (!token || socket || retry || !videoReady()) return
+
     const url = new URL('/control/v1/' + room.id + '/operator', room.origin)
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
     const ws = (socket = new WebSocket(url))
+    draw()
+
     ws.onopen = () => {
       if (socket !== ws) return
+      if (!videoReady()) return disconnect()
+
       log('control_open', { attempt })
-      ws.send(JSON.stringify({ type: 'auth', token: room.operatorToken }))
+      ws.send(JSON.stringify({ type: 'auth', token, viewToken: room.viewToken }))
     }
+
     ws.onmessage = (event) => {
       if (socket !== ws) return
       let data
@@ -181,9 +183,9 @@ export function controls(settings, output, videoReady, showMessage, log) {
         return
       }
       if (data.type === 'presence') {
-        if (attempt) showMessage('')
+        if (el('message').textContent === reconnecting) showMessage('')
         attempt = 0
-        paired = data.online
+        paired = true
         last = null
         stop()
         return
@@ -214,17 +216,25 @@ export function controls(settings, output, videoReady, showMessage, log) {
       log('control_close', { code: event.code })
       socket = last = null
       paired = false
-      blocked = true
       stop()
 
       // A broken control socket should not take down a healthy picture. Never replay a command.
-      const transient = event.code === 1006 || event.code === 1011 || event.reason === 'Control role unavailable'
+      const busy = event.reason === 'Control role unavailable'
+      const transient = event.code === 1006 || event.code === 1011 || (busy && attempt > 0)
+
       if (transient && attempt < 5) {
-        showMessage('Reconnecting controls…')
-        retry = setTimeout(() => connect(room, attempt + 1), Math.min(500 * 2 ** attempt, 4000))
-      } else {
-        showMessage('Control unavailable. Check the pairing or rejoin to take the free operator slot.')
+        showMessage(reconnecting)
+        retry = setTimeout(() => {
+          retry = null
+          connect(room, token, attempt + 1)
+        }, Math.min(500 * 2 ** attempt, 4000))
+        return
       }
+
+      if (busy) unpair('Another operator is paired. Try again after they disconnect.')
+      else if (event.reason === 'Board disconnected') unpair('Board disconnected. Pair again with the new control code.')
+      else if (event.code === 1008) unpair('Invalid or expired control code. Copy the latest code from the board app.')
+      else unpair('Arm disconnected. Check the board app and pair again.')
     }
   }
 

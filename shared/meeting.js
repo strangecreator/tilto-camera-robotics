@@ -19,16 +19,13 @@ export function serverAddress(value, allowPath = false) {
   return allowPath ? url.href.replace(/\/?$/, '/') : url.origin
 }
 
-export function invite(room, origin, control = true) {
-  const { id, viewToken, operatorToken } = room
-  const hash = new URLSearchParams({ view: viewToken })
-  if (control && operatorToken) hash.set('operator', operatorToken)
-
-  return `${origin}/meetings/${id}#${hash}`
+export function invite(room, origin) {
+  const hash = new URLSearchParams({ view: room.viewToken })
+  return `${serverAddress(origin)}/meetings/${room.id}#${hash}`
 }
 
 export function parseInvite(raw, defaultServer = '') {
-  let origin, id, viewToken, operatorToken
+  let origin, id, viewToken
   const value = raw.trim()
 
   if (/^https?:/i.test(value)) {
@@ -40,24 +37,41 @@ export function parseInvite(raw, defaultServer = '') {
 
     id = match[1]
     viewToken = hash.get('view')
-    operatorToken = hash.get('operator')
   } else {
     if (!defaultServer) throw new Error('Set the server in Settings before entering a meeting code.')
     origin = serverAddress(defaultServer)
+
+    // Older invitations included a third field. Only the board app can grant control now.
     const fields = value.split('.')
-    if (fields.length > 3) throw new Error('Check the meeting code.')
-    ;[id, viewToken, operatorToken] = fields
+    if (fields.length > 3 || (fields.length === 3 && !credential.test(fields[2]))) throw new Error('Check the meeting code.')
+    ;[id, viewToken] = fields
   }
 
-  if (!meetingId.test(id) || !credential.test(viewToken) || (operatorToken != null && !credential.test(operatorToken))) {
+  if (!meetingId.test(id) || !credential.test(viewToken)) {
     throw new Error('Incomplete invitation. Copy the meeting code from the phone.')
   }
 
-  return { origin, id, viewToken, operatorToken }
+  return { origin, id, viewToken }
 }
 
 export function meetingCode(room) {
-  return [room.id, room.viewToken, room.operatorToken].filter(Boolean).join('.')
+  return `${room.id}.${room.viewToken}`
+}
+
+function encodeOrigin(origin) {
+  return btoa(serverAddress(origin)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+}
+
+export function parseControlCode(raw, room) {
+  const match = /^tilto-control1\.([\w-]+)\.([\w-]{12})\.([\w-]{43})$/.exec(raw.trim())
+  if (!match) throw new Error('Paste the control code from the board app.')
+
+  // Compare the canonical server before opening a socket or sending any credentials.
+  const [, server, id, token] = match
+  if (server !== encodeOrigin(room.origin)) throw new Error('The control code belongs to a different meeting server.')
+  if (id !== room.id) throw new Error('The control code belongs to a different meeting.')
+
+  return token
 }
 
 // A board can pair without a saved server. URL.origin normalizes the host to ASCII.
@@ -67,8 +81,7 @@ export function boardCode(room, origin = room.origin) {
     throw new Error('A board code needs the meeting ID and device credential.')
   }
 
-  const encoded = btoa(serverAddress(origin)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
-  return `tilto1.${encoded}.${id}.${deviceToken}`
+  return `tilto1.${encodeOrigin(origin)}.${id}.${deviceToken}`
 }
 
 export async function api(url, method, data, token, signal) {

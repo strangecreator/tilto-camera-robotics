@@ -1,8 +1,22 @@
 # Tilto desktop receiver
 
 The desktop app receives a live camera and audio stream from the relay. The renderer stabilizes the picture locally.
-Enter the phone’s **Meeting code** to join and connect to a paired arm. Check that the **Meeting server** in Settings
-matches the address of the phone website. Older meeting links supply their own server address.
+
+## Join and pair
+
+1. Check that **Settings → Meeting server** matches the phone website. Older meeting links supply their own server address.
+2. Enter the phone’s **Meeting code** for video and audio. For arm control, also enter the **Control code** from
+   [Tilto Board](../controller/README.md) on the USB computer. The phone’s **Arm board code** belongs in Tilto Board.
+3. Select **Join**. To add control during a call, paste the **Control code** and choose **Pair arm**.
+   Tilto checks the server and meeting ID before sending either credential to the control endpoint.
+4. Check for live video and current arm readings. **Simulated** indicates a test session.
+   With the person beside the arm ready, turn **Torque** on or select **Acquire** if the motors are already holding.
+5. Choose **Stop** to halt and hold. **Unpair** gives up the operator slot while keeping the picture.
+   **Leave** closes the call. A second operator can pair once the slot is free.
+
+A temporary video interruption pauses motion. Select **Acquire** again after the live image and telemetry return.
+If Tilto Board disconnects, ask for its new **Control code** and choose **Pair arm** in the current call.
+The meeting code remains valid until the meeting ends. For connection issues see [meeting diagnostics](../docs/diagnostics.md).
 
 ## Run locally
 
@@ -29,7 +43,7 @@ npm run smoke:relay
 ```
 
 The test starts a temporary local relay and a simulated gateway. Chrome sends synthetic video and audio.
-Tilto verifies that video frames and audio samples arrive, enables simulated torque, moves the virtual arm, stops and leaves.
+Tilto checks the media stream and separate control-code flow, enables simulated torque, moves the virtual arm, stops and leaves.
 Set `TILTO_TEST_BINARY` to an extracted Tilto executable to test a specific build in an isolated profile.
 
 The desktop process loads local assets from `tilto://app/receiver/` and `tilto://app/shared/`.
@@ -96,6 +110,9 @@ Saved user settings override the defaults. Clearing the update directory restore
 A portable build without these variables starts with blank addresses. The user can set them in Settings.
 
 ## Publish an update
+
+The receiver reads `/updates/latest.json` by default. Tilto Board uses a [separate feed](../controller/README.md#updates)
+at `/updates/board/latest.json`. Keep the two manifests and archives in their respective directories.
 
 1. Set a higher `major.minor.patch` version with `npm version patch --no-git-tag-version` and review both npm metadata files.
 2. Run `npm test`. With `TILTO_SIGNING_KEY` pointing to the matching private key, run `npm run release`.

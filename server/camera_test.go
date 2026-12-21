@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
 )
@@ -13,11 +14,12 @@ func TestCameraState(t *testing.T) {
 	_, url := fixture(t, config{})
 	keys := createTest(t, url, "")
 	endpoint := url + "/stream/v1/" + keys.ID + "/camera"
+	_, grant := pairBoard(t, url, keys)
 
-	for _, token := range []string{"", keys.Publish, keys.Operator, keys.Device} {
+	for _, token := range []string{"", keys.Publish, grant, keys.Device} {
 		request(t, "GET", endpoint, token, nil, 403)
 	}
-	for _, token := range []string{"", keys.View, keys.Operator, keys.Device} {
+	for _, token := range []string{"", keys.View, grant, keys.Device} {
 		request(t, "POST", endpoint, token, []byte(`{"off":true}`), 403)
 	}
 	for _, body := range []string{
@@ -58,24 +60,29 @@ func TestCameraOffKeepsAudio(t *testing.T) {
 
 	online := `{"type":"presence","online":true}`
 	offline := `{"type":"presence","online":false}`
-	device := connect(t, controls+"/device", keys.Device)
-	expect(t, device, offline)
-	operator := connect(t, controls+"/operator", keys.Operator)
-	expect(t, operator, online)
-	expect(t, device, online)
+	device, grant := pairBoard(t, url, keys)
+	operator := connect(t, controls+"/operator", grant, keys.View)
+	expect(t, operator, offline)
+
+	// Commands issued before a complete frame or during a camera pause must never reach the board.
+	sendInput := func(sequence string) string {
+		t.Helper()
+		data := `{"type":"input","seq":` + sequence + `}`
+		check(t, operator.Write(t.Context(), websocket.MessageText, []byte(data)))
+		return data
+	}
+	sendInput("1")
 
 	off := func() {
 		t.Helper()
 		request(t, "POST", base+"/camera", keys.Publish, []byte(`{"off":true}`), 200)
-		expect(t, operator, offline)
-		expect(t, device, offline)
 	}
 	on := func() {
 		t.Helper()
 		request(t, "POST", base+"/camera", keys.Publish, []byte(`{"off":false}`), 200)
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		if !m.mediaPaused || !m.awaitingVideo {
+		if !m.mediaPaused {
 			t.Fatal("Control resumed before the first frame")
 		}
 	}
@@ -142,9 +149,13 @@ func TestCameraOffKeepsAudio(t *testing.T) {
 	})
 	expect(t, operator, online)
 	expect(t, device, online)
+	expect(t, device, sendInput("2"))
 
 	// Once the codec is known a subscriber keeps the same video track through a pause.
 	off()
+	expect(t, operator, offline)
+	expect(t, device, offline)
+	sendInput("3")
 	viewer, second := join()
 	waitUntil(t, func() bool {
 		send(camera)
@@ -177,6 +188,7 @@ func TestCameraOffKeepsAudio(t *testing.T) {
 	})
 	expect(t, operator, online)
 	expect(t, device, online)
+	expect(t, device, sendInput("4"))
 	if viewer.ConnectionState() != webrtc.PeerConnectionStateConnected {
 		t.Fatal("Viewer disconnected during a pause")
 	}

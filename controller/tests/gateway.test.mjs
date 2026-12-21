@@ -7,6 +7,7 @@ import { spawn } from 'node:child_process'
 import { WebSocketServer } from 'ws'
 
 const path = fileURLToPath(new URL('../gateway.mjs', import.meta.url))
+const grant = 'x'.repeat(43)
 const token = 'z'.repeat(43)
 
 test('physical mode requires local opt-in before opening a connection', async () => {
@@ -46,17 +47,19 @@ async function openGateway(t, envFor) {
     ws.close(1000)
     assert.equal((await done)[0], 0)
     assert.equal(log.includes(token), false)
+    assert.equal(log.includes(grant), false)
   }
 
   assert.deepEqual(await receive(), { type: 'auth', token })
+  send({ type: 'paired', token: grant })
   return { receive, send, close, endpoint: request.url }
 }
 
 test('device links authenticate and the simulator stops on input loss', { timeout: 5500 }, async (t) => {
   const { receive, send, close, endpoint } = await openGateway(t, (origin) => ({
-    TILTO_DEVICE_URL: origin + '/meetings/mock#device=' + token
+    TILTO_DEVICE_URL: origin + '/meetings/testing-room#device=' + token
   }))
-  assert.equal(endpoint, '/control/v1/mock/device')
+  assert.equal(endpoint, '/control/v1/testing-room/device')
   send({ type: 'presence', online: true })
   const state = await receive()
   assert.equal(state.type, 'state')

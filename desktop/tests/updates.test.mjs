@@ -99,3 +99,25 @@ test('Tampered archives and oversized metadata fail before activation', async t 
 
   assert.equal(store.select('base').version, '0.1.0')
 })
+
+test('Board and receiver refuse each other’s signed update even from the same publisher', async t => {
+  const board = signRelease('0.2.0', payload, privateKey, 'tilto-board')
+  const { url, routes, store } = await fixture(t)
+  const directory = mkdtempSync(join(tmpdir(), 'tilto-board-update-'))
+  t.after(() => rmSync(directory, { recursive: true, force: true }))
+  const second = releaseStore({ directory, publicKey, installed: '0.1.0', product: 'tilto-board' })
+
+  assert.equal(archiveName(board), 'Tilto-Board-0.2.0.asar')
+  await assert.rejects(second.check(url, '0.1.0'), /different Tilto app/)
+  routes.set('/updates/latest.json', JSON.stringify(board))
+  routes.set('/updates/' + archiveName(board), payload)
+  await assert.rejects(store.check(url, '0.1.0'), /different Tilto app/)
+
+  const candidate = await second.check(url, '0.1.0')
+  await assert.rejects(store.stage(candidate, '0.1.0'), /different Tilto app/)
+  await second.stage(candidate, '0.1.0')
+  const trial = second.select('builtin')
+  assert.equal(trial.version, '0.2.0')
+  trial.confirm()
+  assert.equal(second.select('builtin').version, '0.2.0')
+})

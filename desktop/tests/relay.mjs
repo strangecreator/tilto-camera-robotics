@@ -201,13 +201,14 @@ async function checkVideoToggle(page, phone) {
   assert.equal(await button.getAttribute('aria-label'), 'Turn camera off')
 }
 
-async function checkAudioJoin(page, phone, invite) {
+async function checkAudioJoin(page, phone, invite, control) {
   const button = phone.locator('#videoToggle')
   await button.click()
   await phone.waitForSelector('#videoToggle.off:enabled')
 
   async function joinWithAudio() {
     await page.locator('#link').fill(invite)
+    await page.locator('#controlCode').fill(control)
     await page.locator('#join').click()
     await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Camera off')
     await page.waitForFunction(() => window.activePeer.connectionState === 'connected')
@@ -307,7 +308,7 @@ async function checkSparseVideo(page) {
   assert.match(await page.locator('#videoHint').textContent(), /phone.*preview/)
 }
 
-async function exercise(page, invite, phone, server) {
+async function exercise(page, invite, phone, server, control) {
   page.setDefaultTimeout(10000)
   await page.waitForLoadState('load')
   await page.evaluate(() => {
@@ -364,6 +365,7 @@ async function exercise(page, invite, phone, server) {
   await page.locator('#server').fill(server)
   await page.locator('#save').click()
   await page.locator('#link').fill(invite)
+  await page.locator('#controlCode').fill(control)
   await page.locator('#join').click()
   await checkSparseVideo(page)
   await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Live')
@@ -479,6 +481,62 @@ async function exercise(page, invite, phone, server) {
 
 let relay, gateway, camera, receiver
 
+async function startBoard(device) {
+  gateway = spawn(process.execPath, ['gateway.mjs', '--simulate'], {
+    cwd: '../controller', stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: { ...process.env, TILTO_BOARD_CODE: device, TILTO_DEVICE_URL: '' }
+  })
+
+  const [grant] = await once(gateway, 'message', { signal: AbortSignal.timeout(10000) })
+  assert.equal(grant.type, 'paired')
+  assert(grant.code.startsWith('tilto-control1.'))
+  return grant.code
+}
+
+async function checkPairing(page, code, device, control) {
+  const field = page.locator('#controlCode')
+  const paired = () => page.waitForFunction(() => document.querySelector('#device').textContent === 'Simulated')
+  const pair = async value => {
+    await field.fill(value)
+    await page.locator('#pairArm').click()
+  }
+
+  // Even a legacy invitation carrying a valid operator token can only join video.
+  let sockets = 0
+  const count = () => sockets++
+  page.on('websocket', count)
+  await page.locator('#link').fill(code + '.' + control.split('.').at(-1))
+  await page.locator('#join').click()
+  await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Live')
+  await page.evaluate(() => { window.pairingPeer = window.activePeer })
+  page.off('websocket', count)
+  assert.equal(sockets, 0)
+  assert(await page.locator('#torque').isDisabled())
+
+  await pair(control)
+  await paired()
+  gateway.kill()
+  await page.waitForFunction(() => document.querySelector('#message').textContent.includes('Board disconnected'))
+  assert(await page.locator('#torque').isDisabled())
+
+  const next = await startBoard(device)
+  assert(next !== control)
+  await pair(control)
+  await page.waitForFunction(() => document.querySelector('#message').textContent.includes('expired'))
+  await pair(next)
+  await paired()
+  assert(await page.evaluate(() => window.activePeer === window.pairingPeer))
+
+  await page.locator('#unpairArm').click()
+  assert(await page.locator('#torque').isDisabled())
+  assert(await field.isVisible())
+  assert.equal(await page.locator('#connection').textContent(), 'Live')
+  await page.locator('#leave').click()
+  assert.equal(await field.inputValue(), '')
+  assert.equal(await page.locator('#link').inputValue(), '')
+  console.log('PASS video-only join, board grant rotation, re-pair and unpair without interrupting video')
+  return next
+}
+
 try {
   execFileSync('go', ['build', '-o', binary, '.'], { cwd: '../server' })
 
@@ -504,9 +562,8 @@ try {
   const phone = await camera.newPage({ viewport: { width: 393, height: 724 } })
   const { code, device } = await startPhone(phone, url)
 
-  gateway = spawn(process.execPath, ['gateway.mjs', '--simulate'], {
-    cwd: '../controller', env: { ...process.env, TILTO_BOARD_CODE: device, TILTO_DEVICE_URL: '' }
-  })
+  const control = await startBoard(device)
+  assert.equal(code.split('.').length, 2)
 
   const executable = process.env.TILTO_TEST_BINARY
   const args = ['--mute-audio', '--user-data-dir=' + join(profile, 'settings')]
@@ -516,14 +573,15 @@ try {
   receiver = await desktop.launch({ executablePath: executable ? resolve(executable) : electron, args, timeout: 18000 })
 
   const page = await receiver.firstWindow({ timeout: 10000 })
-  await exercise(page, code, phone, url)
-  await checkAudioJoin(page, phone, code)
+  await exercise(page, code, phone, url, control)
+  const next = await checkPairing(page, code, device, control)
+  await checkAudioJoin(page, phone, code, next)
   await checkWake(phone)
   await phone.locator('#end').click()
   assert(await phone.evaluate(() => window.screenLock.released))
 
   assert(await phone.locator('#live input').evaluateAll(inputs => inputs.every(input => !input.value)))
-  console.log('PASS device errors, mic retry, camera off/on, wake recovery, both codes, synthetic media, simulated motion, return, peer, picture and control recovery, stop and leave')
+  console.log('PASS device errors, mic retry, camera off/on, wake recovery, separate meeting and control codes, synthetic media, simulated motion, return, peer, picture and control recovery, stop and leave')
 } finally {
   await receiver?.close()
   await camera?.close()

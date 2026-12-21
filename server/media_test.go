@@ -83,6 +83,12 @@ func TestWebRTC(t *testing.T) {
 	meeting := s.rooms[keys.ID]
 	s.mu.Unlock()
 
+	device, grant := pairBoard(t, url, keys)
+	operator := connect(t, url+"/control/v1/"+keys.ID+"/operator", grant, keys.View)
+	online := `{"type":"presence","online":true}`
+	offline := `{"type":"presence","online":false}`
+	expect(t, operator, offline)
+
 	viewer, received := testReceiver(t)
 	offer := offerJSON(t, viewer)
 	request(t, "POST", base+"/subscribe", keys.View, offer, 409)
@@ -102,6 +108,23 @@ func TestWebRTC(t *testing.T) {
 	accept(t, source, request(t, "POST", base+"/publish", keys.Publish, body, 200))
 	request(t, "POST", base+"/publish", keys.Publish, body, 409)
 
+	// Even a connected camera with a known codec may have sent just a fragment.
+	waitUntil(t, func() bool { return source.ConnectionState() == webrtc.PeerConnectionStateConnected })
+	var seq uint16
+	waitUntil(t, func() bool {
+		seq++
+		check(t, camera.WriteRTP(&rtp.Packet{
+			Header:  rtp.Header{Version: 2, SequenceNumber: seq, Timestamp: 900},
+			Payload: []byte{0x10, 0, 9, 42},
+		}))
+		meeting.mu.Lock()
+		defer meeting.mu.Unlock()
+		if !meeting.mediaPaused {
+			t.Fatal("Control resumed on a partial video frame")
+		}
+		return meeting.source != nil && meeting.source.video != nil
+	})
+
 	// Deliver known RTP payloads and simulate a microphone unmuted after both subscribers arrive.
 	unmute := make(chan struct{})
 	done := make(chan struct{})
@@ -111,7 +134,7 @@ func TestWebRTC(t *testing.T) {
 		ticker := time.NewTicker(20 * time.Millisecond)
 		defer ticker.Stop()
 		defer close(done)
-		for n := uint32(0); ; n++ {
+		for n := uint32(seq) + 1; ; n++ {
 			select {
 			case <-stop:
 				return
@@ -131,7 +154,7 @@ func TestWebRTC(t *testing.T) {
 	waitUntil(t, func() bool {
 		meeting.mu.Lock()
 		defer meeting.mu.Unlock()
-		return meeting.source != nil && meeting.source.video != nil
+		return !meeting.mediaPaused
 	})
 
 	accept(t, viewer, request(t, "POST", base+"/subscribe", keys.View, offer, 200))
@@ -167,11 +190,6 @@ func TestWebRTC(t *testing.T) {
 	accept(t, replaced, request(t, "POST", base+"/subscribe", keys.View, offerJSON(t, replaced), 200))
 	waitUntil(t, func() bool { return len(next) == 2 })
 
-	operator := connect(t, url+"/control/v1/"+keys.ID+"/operator", keys.Operator)
-	expect(t, operator, `{"type":"presence","online":false}`)
-	device := connect(t, url+"/control/v1/"+keys.ID+"/device", keys.Device)
-	online := `{"type":"presence","online":true}`
-	offline := `{"type":"presence","online":false}`
 	expect(t, device, online)
 	expect(t, operator, online)
 
@@ -179,13 +197,13 @@ func TestWebRTC(t *testing.T) {
 	previous := meeting.source.pc
 	meeting.mu.Unlock()
 	check(t, source.Close())
-	expect(t, operator, "")
+	expectClose(t, operator, 1011, "Camera reconnecting")
 	expect(t, device, offline)
 	request(t, "POST", base+"/subscribe", keys.View, offer, 409)
 
 	// Operator may reconnect before the camera. It must see the gateway
 	// offline until a new connection starts sending video.
-	rejoined := connect(t, url+"/control/v1/"+keys.ID+"/operator", keys.Operator)
+	rejoined := connect(t, url+"/control/v1/"+keys.ID+"/operator", grant, keys.View)
 	expect(t, rejoined, offline)
 	replacement := testPeer(t)
 	_, err = replacement.AddTrack(camera)

@@ -8,32 +8,48 @@ A Linux relay forwards encoded WebRTC media. The receiver stabilizes each decode
 A separate connection carries commands to the arm and returns measured joint positions.
 
 ```text
-Phone browser ──── WebRTC ────► Linux relay ──── WebRTC ──► Tilto desktop
-Arm gateway ◄────── WSS ─────► Linux relay ◄────── WSS ──► Tilto desktop
+Phone browser ────── WebRTC ───► Linux relay ──── WebRTC ──► Tilto receiver
+USB arm ◄─► Tilto Board ◄─ WSS ─► Linux relay ◄──── WSS ────► Tilto receiver
 ```
 
-One phone publishes per meeting. The meeting code gives the operator the picture, audio and access to a paired arm.
-Video and audio flow from the phone to the viewers. There is no return audio, recording or Zoom account dependency.
-The current USB gateway runs alongside the calibrated Mac station. The device protocol is ready for a Wi-Fi controller implementation.
+One phone streams video and audio to the viewers. One operator at a time can control the arm.
+**Tilto Board** runs on the computer connected to the arm by USB. **Tilto** runs on the remote operator’s computer.
+Use version 0.1.8 of both apps with the matching relay. A camera-only meeting needs just the phone and receiver.
 
 ## Start a meeting
 
-1. Open `/meetings/` on the phone in a browser with camera access. For a private relay, enter the **Server access key**
+| Code | Copy from | Paste into |
+| --- | --- | --- |
+| Meeting code | Phone | Tilto on the remote computer |
+| Arm board code | Phone | Tilto Board on the USB computer |
+| Control code | Tilto Board after connection | Tilto on the remote computer |
+
+1. On the phone, open `/meetings/` in a browser with camera access. For a private relay, enter the **Server access key**
    from your administrator. Choose a camera, resolution and microphone setting. Select **Start meeting** and allow capture.
    Keep the page in the foreground.
-2. Select **Copy code** beside **Meeting code**. Send this code privately to the operator.
-3. In Tilto on macOS, Windows or Linux, paste the code and select **Join**. The **Meeting server** in Settings
-   must match the phone website. Older invitations with the server address still work.
-4. To add control, use **Copy code** beside **Arm board code**. Paste it into the
-   [device gateway](controller/README.md) prompt. This code includes the relay address. The camera works independently of pairing.
-5. On the receiver, toggle **Stabilization** to compare the original and stabilized video. The defaults are 90% strength, 180 ms smoothing and
-   7% crop on each edge. A larger crop gives the filter more room to move. A smaller crop keeps more of the picture.
-6. Stop movement before leaving. **Leave** disconnects one viewer. **End meeting** on the phone ends the session for everyone.
+2. Select **Copy code** beside **Meeting code** and send it privately to the remote operator.
+3. At the arm, follow the [USB setup](controller/README.md#supervised-usb-operation) or choose **Test without USB** in Tilto Board.
+   Paste the phone’s **Arm board code**, check the displayed server and select **Connect**. Keep this code local.
+4. In Tilto Board, select **Copy code** beside **Control code** and send it privately to the same operator.
+   Keep Tilto Board open throughout the session.
+5. On the remote computer, check that **Settings → Meeting server** matches the phone website. Paste the **Meeting code**
+   and **Control code** in Tilto and select **Join**. To watch first, join with just the meeting code.
+   Add the control code later with **Pair arm**.
+6. Verify live video and six joint readings. Once the local operator is ready, turn **Torque** on or select **Acquire**
+   if the motors already hold. Pairing alone leaves motion inactive.
+7. Select **Stop** before leaving. **Unpair** keeps the video open. **Leave** disconnects one viewer.
+   **Stop and disconnect** in Tilto Board revokes the control code. **End meeting** on the phone closes the session for everyone.
 
+When Tilto Board reconnects, send the new control code. The receiver can use **Pair arm** in the existing meeting.
+Try movement in **Test without USB** before supervised hardware operation.
+
+### Stabilization
+
+Toggle **Stabilization** to compare the original and stabilized video. The defaults are 90% strength, 180 ms smoothing and
+7% crop on each edge. A larger crop gives the filter more room to move. A smaller crop keeps more of the picture.
 The filter estimates horizontal and vertical displacement from local image patches and suppresses short movements.
 It follows sustained pans and returns toward center on low-detail frames. It does not correct rotational shake, motion blur or rolling shutter.
 To compare settings on the actual device, frame a textured stationary background and compare short movements with each setting.
-For a first camera test the phone alone is enough. Perform motion checks with a simulator before supervised hardware operation.
 
 ### Phone controls
 
@@ -95,8 +111,10 @@ npm start --prefix desktop
 node controller/gateway.mjs --simulate
 ```
 
-Open [the transmitter](http://127.0.0.1:8080/meetings/) on the same computer. Paste the arm board code into the simulator terminal.
-In the desktop app, set **Meeting server** to `http://127.0.0.1:8080` and join with the meeting code. The simulator uses no USB connection.
+Open [the transmitter](http://127.0.0.1:8080/meetings/) on the same computer. Start a meeting and paste the arm board code
+into the simulator’s hidden prompt. Copy the control code printed in the interactive terminal.
+In the receiver, set **Meeting server** to `http://127.0.0.1:8080` and join with the phone’s meeting code and the simulator’s control code.
+Check for **Simulated** before testing motion. The simulator runs entirely in memory.
 For a separate phone, use a [public HTTPS deployment](deploy/README.md).
 
 ## Repository map
@@ -107,7 +125,7 @@ For a separate phone, use a [public HTTPS deployment](deploy/README.md).
 | [shared](shared/) | Invitation parsing and WebRTC negotiation |
 | [server](server/README.md) | `/meetings/v1` for sessions, `/stream/v1` for media negotiation, `/control/v1` for commands and telemetry |
 | [desktop](desktop/README.md) | Receiver, stabilization, platform packages and signed `/updates/` feed |
-| [controller](controller/README.md) | Six-joint planner, simulator, device protocol and USB station adapter |
+| [controller](controller/README.md) | Tilto Board, USB runtime, six-joint planner, simulator and signed `/updates/board/` feed |
 | [deploy](deploy/README.md) | Linux release, systemd service, nginx and certificate renewal |
 
 ## Verify a build
@@ -123,4 +141,4 @@ npm run smoke:relay --prefix desktop
 
 The last two commands require a graphical desktop. The relay test uses Chrome's generated camera and microphone.
 The root tests measure known two-axis jitter on synthetic frames. Assess actual motion on the target phone and network separately.
-The [desktop guide](desktop/README.md) covers installers, build signing and the update feed.
+See the [receiver guide](desktop/README.md) and [Tilto Board guide](controller/README.md) for private builds and their separate update feeds.

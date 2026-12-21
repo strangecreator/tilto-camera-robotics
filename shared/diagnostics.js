@@ -3,7 +3,7 @@ import { mediaMetrics } from './metrics.js'
 
 export { downloadDiagnostics } from './history.js'
 
-const version = '0.1.7'
+const version = '0.1.8'
 const fields = new Set(
   `
   width height captured encoded sent received decoded dropped rendered frozen keyframes packets

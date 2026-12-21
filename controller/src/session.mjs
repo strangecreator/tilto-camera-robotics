@@ -98,11 +98,13 @@ export class Session {
   events = new Map()
   notice = ''
 
-  constructor(device) {
+  constructor(device, record = () => {}) {
+    this.record = record
     this.device = device
   }
 
   stop(notice = '') {
+    this.record('stop', { notice })
     this.device.stop()
     this.events.clear()
     this.notice = notice
@@ -113,6 +115,7 @@ export class Session {
     if (data?.type === 'presence') {
       this.stop()
       this.present = data.online === true
+      this.record('presence', { online: this.present })
       this.sequence = -1
       this.device.planner.mark = null
       return
@@ -126,10 +129,13 @@ export class Session {
     this.expire(now)
     const input = validate(data, this.device.limits)
     if (!input) return this.stop('Invalid control input')
-    if (input.seq <= this.sequence) return
+    if (input.seq <= this.sequence) return this.record('ignored_sequence', { seq: input.seq })
     this.sequence = input.seq
     const sent = this.events.get(input.tick)
-    if (sent === undefined || now - sent >= inputAge) return
+    if (sent === undefined || now - sent >= inputAge) return this.record('expired_input', { seq: input.seq })
+    const { seq, tick, keys, dx, dy, speed, action, joint, turn, look } = input
+    const age = Math.round(now - sent)
+    this.record('input', { seq, tick, age, keys, dx, dy, speed, action, joint, look, turn: action === 'turn' ? turn : undefined })
 
     this.deadline = sent + inputAge
     if (input.action || input.joint || input.keys.length || input.dx || input.dy) this.notice = ''

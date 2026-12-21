@@ -1,0 +1,140 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { once } from 'node:events'
+import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
+import { generateKeyPairSync, randomBytes } from 'node:crypto'
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+
+import { WebSocketServer } from 'ws'
+
+import { archiveName, signRelease } from '../../desktop/shell/updates.cjs'
+
+const desktop = createRequire(new URL('../../desktop/package.json', import.meta.url))
+const { _electron } = desktop('playwright-core')
+const target = process.platform + '-' + process.arch
+const key = () => randomBytes(32).toString('base64url')
+const device = key()
+const grant = key()
+const fixture = await mkdtemp(join(tmpdir(), 'tilto-board-'))
+const profile = join(fixture, 'profile')
+const root = join(fixture, 'controller')
+const shell = join(fixture, 'desktop/shell')
+const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+const payload = await readFile('.private/board.asar')
+const next = signRelease('0.2.0', payload, privateKey, 'tilto-board')
+let app,
+  downloads = 0
+
+const server = createServer((request, response) => {
+  if (request.url === '/updates/board/latest.json') return response.end(JSON.stringify(next))
+  if (request.url === '/updates/board/' + archiveName(next)) {
+    downloads++
+    return response.end(payload)
+  }
+
+  response.writeHead(404).end()
+})
+
+const sockets = new WebSocketServer({ server })
+sockets.on('connection', (socket) => {
+  socket.once('message', (data) => {
+    const auth = JSON.parse(data)
+    if (auth.type !== 'auth' || auth.token !== device) return socket.close(1008)
+    socket.send(JSON.stringify({ type: 'paired', token: grant }))
+    socket.send(JSON.stringify({ type: 'presence', online: true }))
+  })
+})
+
+async function launch() {
+  app = await _electron.launch({
+    executablePath: desktop('electron'),
+    args: ['--preview-only', '--user-data-dir=' + profile, root],
+    timeout: 20000
+  })
+
+  const page = await app.firstWindow({ timeout: 12000 })
+  page.setDefaultTimeout(15000)
+  await page.waitForSelector('#badge[data-kind=demo]')
+  return page
+}
+
+try {
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  const origin = 'http://127.0.0.1:' + server.address().port
+  const feed = origin + '/updates/board/'
+  const code = ['tilto1', Buffer.from(origin).toString('base64url'), 'testing-room', device].join('.')
+
+  // Only the test fixture trusts this ephemeral publisher. The real app and its profile stay untouched.
+  await mkdir(profile)
+  await mkdir(shell, { recursive: true })
+  await writeFile(join(profile, 'settings.json'), JSON.stringify({ feed }))
+  await writeFile(join(shell, 'publisher.pub'), publicKey.export({ type: 'spki', format: 'pem' }))
+  await cp('../desktop/shell/updates.cjs', join(shell, 'updates.cjs'))
+  await cp('shell', join(root, 'shell'), { recursive: true })
+  await cp('.private/board/' + target, join(root, '.private/board', target), { recursive: true })
+  await writeFile(join(root, '.private/board.asar'), payload)
+  await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'board-test', main: 'shell/launch.cjs', version: '0.1.0' }))
+
+  const page = await launch()
+  await page.waitForSelector('#update:visible')
+  await page.click('#settings')
+  assert.equal(await page.inputValue('#feed'), feed)
+  assert(await page.isDisabled('#save'))
+  await page.fill('#feed', 'http://example.org/updates/')
+  await page.click('#save')
+  await page.waitForSelector('#settingsError:visible')
+  await page.click('#discard')
+  await page.fill('#code', code)
+  await page.click('#connect')
+  await page.waitForSelector('#connected')
+  assert((await page.inputValue('#control')).endsWith('.' + grant))
+  assert(await page.isDisabled('#update'))
+  const blocked = await page.evaluate(() => window.tiltoBoard.install('0.2.0'))
+  assert.match(blocked.error, /Disconnect/)
+  await page.click('#stop')
+  await page.waitForSelector('#setup')
+  assert.equal(await page.inputValue('#control'), '')
+
+  await app.evaluate(({ dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 0 })
+  })
+  await page.click('#update')
+  await page.waitForSelector('#update:enabled')
+  assert.equal(downloads, 0)
+  await app.evaluate(({ app, dialog }) => {
+    dialog.showMessageBox = async () => ({ response: 1 })
+    app.relaunch = () => {}
+  })
+  const closing = app.waitForEvent('close', { timeout: 15000 })
+  await page.click('#update')
+  await closing
+  app = null
+  assert.equal(downloads, 1)
+
+  const current = await launch()
+  await current.waitForFunction(() => document.getElementById('updateStatus').textContent === 'Up to date')
+  assert.equal(await current.textContent('#version'), next.version)
+  await app.close()
+  app = null
+
+  const logs = join(profile, 'logs')
+  const events = []
+  for (const name of await readdir(logs)) {
+    const data = await readFile(join(logs, name), 'utf8')
+    assert(!data.includes(grant) && !data.includes(device))
+    for (const line of data.trim().split('\n')) events.push(JSON.parse(line).event)
+  }
+  for (const name of ['startup', 'verified', 'paired', 'station_exit', 'update_cancelled', 'update_approved', 'update_staged', 'exit']) {
+    assert(events.includes(name), 'Missing diagnostic ' + name)
+  }
+  console.log('Passed simulated board pairing, redacted logs, update interlock, cancellation, approval and restart.')
+} finally {
+  if (app) await app.close()
+  for (const socket of sockets.clients) socket.terminate()
+  sockets.close()
+  server.close()
+  await rm(fixture, { recursive: true, force: true })
+}
