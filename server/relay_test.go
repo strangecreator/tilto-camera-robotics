@@ -196,6 +196,12 @@ func TestControl(t *testing.T) {
 	check(t, operator.Write(t.Context(), websocket.MessageText, []byte(input)))
 	expect(t, device, input)
 
+	check(t, operator.Write(t.Context(), websocket.MessageText, []byte(`{"type":"input","seq":11,"speed":1.5}`)))
+	expect(t, device, `{"seq":11,"speed":1,"type":"input"}`)
+	slow := `{"type":"input","seq":12,"speed":0.5}`
+	check(t, operator.Write(t.Context(), websocket.MessageText, []byte(slow)))
+	expect(t, device, slow)
+
 	check(t, operator.Write(t.Context(), websocket.MessageText, []byte(offline)))
 	expect(t, operator, "")
 	expect(t, device, offline)

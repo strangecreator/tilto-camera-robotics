@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -12,20 +13,22 @@ import (
 )
 
 type client struct {
-	out   chan message
-	ended chan struct{}
-	stop  context.CancelFunc
+	out        chan message
+	ended      chan struct{}
+	stop       context.CancelFunc
+	generation atomic.Uint64
 }
 
 type message struct {
-	data     []byte
-	deadline time.Time
+	data       []byte
+	deadline   time.Time
+	generation uint64
 }
 
 // Disconnect a stalled peer instead of replaying old motion commands.
 func (c *client) send(b []byte) {
 	select {
-	case c.out <- message{b, time.Now().Add(300 * time.Millisecond)}:
+	case c.out <- message{b, time.Now().Add(300 * time.Millisecond), c.generation.Load()}:
 	default:
 		log.Print("Control transport closed: peer queue full")
 		c.stop()
@@ -36,6 +39,7 @@ func (c *client) presence(online bool) {
 	if online {
 		c.send([]byte(`{"type":"presence","online":true}`))
 	} else {
+		c.generation.Add(1)
 		c.send([]byte(`{"type":"presence","online":false}`))
 	}
 }
@@ -81,6 +85,9 @@ func (c *client) write(ctx context.Context, conn *websocket.Conn) {
 				return
 			default:
 			}
+			if msg.generation != c.generation.Load() {
+				continue
+			}
 			if time.Now().After(msg.deadline) {
 				log.Print("Control transport closed: frame expired")
 				return
@@ -109,13 +116,45 @@ func authenticate(conn *websocket.Conn, ctx context.Context, key string) bool {
 
 // Only the relay announces peer presence. Decode the exact lowercase key
 // that the controller uses, even for JSON with similarly spelled keys.
-func validMessage(data []byte) bool {
+func controlFrame(data []byte) []byte {
 	var message map[string]json.RawMessage
 	var kind string
 	if json.Unmarshal(data, &message) != nil || json.Unmarshal(message["type"], &kind) != nil {
-		return false
+		return nil
 	}
-	return kind != "" && kind != "auth" && kind != "presence"
+	if kind == "" || kind == "auth" || kind == "presence" {
+		return nil
+	}
+
+	// Older clients may send 1.5×. Keep the control session alive at 1×.
+	if raw, ok := message["speed"]; ok && kind == "input" {
+		var speed float64
+		if json.Unmarshal(raw, &speed) != nil || speed < 0.1 {
+			if string(message["action"]) != `"stop"` {
+				return nil
+			}
+			return []byte(`{"type":"input","action":"stop"}`)
+		}
+		if speed > 1 {
+			message["speed"] = json.RawMessage("1")
+			capped, _ := json.Marshal(message)
+			return capped
+		}
+	}
+	return data
+}
+
+func (m *room) setMediaPausedLocked(paused bool) {
+	if m.mediaPaused == paused {
+		return
+	}
+	m.mediaPaused = paused
+	if m.device != nil {
+		m.device.presence(!paused && m.operator != nil)
+	}
+	if m.operator != nil {
+		m.operator.presence(!paused && m.device != nil)
+	}
 }
 
 func (s *relay) control(w http.ResponseWriter, r *http.Request) {
@@ -158,8 +197,8 @@ func (s *relay) control(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	*slot = c
-	c.presence(*peer != nil)
-	if *peer != nil {
+	c.presence(*peer != nil && !m.mediaPaused)
+	if *peer != nil && !m.mediaPaused {
 		(*peer).presence(true)
 	}
 	m.mu.Unlock()
@@ -185,14 +224,14 @@ func (s *relay) control(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if kind != websocket.MessageText || !limit.Allow() || !validMessage(data) {
+		if data = controlFrame(data); kind != websocket.MessageText || !limit.Allow() || data == nil {
 			log.Print("Control transport closed: invalid frame or rate")
 			conn.Close(websocket.StatusPolicyViolation, "Invalid control frame or rate")
 			return
 		}
 
 		m.mu.Lock()
-		if *slot == c && *peer != nil {
+		if *slot == c && *peer != nil && !m.mediaPaused {
 			(*peer).send(data)
 		}
 		m.mu.Unlock()

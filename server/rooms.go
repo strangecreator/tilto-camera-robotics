@@ -26,13 +26,13 @@ type credentials struct {
 }
 
 type room struct {
-	keys               credentials
-	mu                 sync.Mutex
-	closed             bool
-	created, idleSince time.Time
-	source             *publication
-	viewers            map[*webrtc.PeerConnection]bool
-	device, operator   *client
+	keys                credentials
+	mu                  sync.Mutex
+	closed, mediaPaused bool
+	created, idleSince  time.Time
+	source              *publication
+	viewers             map[*webrtc.PeerConnection]bool
+	device, operator    *client
 }
 
 type relay struct {
@@ -53,7 +53,9 @@ func newRelay(c config, conn net.PacketConn) (*relay, error) {
 	engine.SetLite(true)
 	engine.SetICEMulticastDNSMode(ice.MulticastDNSModeDisabled)
 	engine.SetICEUDPMux(mux)
-	engine.SetICETimeouts(5*time.Second, 10*time.Second, 2*time.Second)
+	// ICE-lite peers rely on incoming consent checks. Allow one delayed
+	// browser check without declaring a transient disconnect.
+	engine.SetICETimeouts(10*time.Second, 10*time.Second, 2*time.Second)
 	if c.publicIP != "" {
 		if net.ParseIP(c.publicIP).To4() == nil {
 			mux.Close()
@@ -183,13 +185,17 @@ func (m *room) clearLocked() []*webrtc.PeerConnection {
 	}
 	clear(m.viewers)
 
-	if m.device != nil {
-		close(m.device.ended)
-		m.device = nil
-	}
 	if m.operator != nil {
 		close(m.operator.ended)
 		m.operator = nil
+	}
+	if m.closed && m.device != nil {
+		close(m.device.ended)
+		m.device = nil
+	} else if !m.closed {
+		// A new publisher can reuse the room. Keep the paired gateway but
+		// invalidate operator input before disconnecting the viewer sockets.
+		m.setMediaPausedLocked(true)
 	}
 	m.idleSince = time.Now()
 	return peers

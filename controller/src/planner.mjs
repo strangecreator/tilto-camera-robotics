@@ -41,6 +41,7 @@ export class Planner {
     this.limits = limits
     this.model = createSolver(limits)
     this.flow = commandGlide()
+    this.speed = 1
     this.hold(home)
   }
 
@@ -65,16 +66,13 @@ export class Planner {
   }
 
   receive(input) {
-    const { action, keys, dx, dy, look, speed, smooth, path, joint, turn } = input
+    const { action, keys, dx, dy, look, speed, joint, turn } = input
     const dragging = dx || dy || keys.some((k) => motionKeys.includes(k))
 
-    if (path !== this.path || smooth !== this.smooth) this.hold()
     if (action === 'hold') return this.hold()
     if (action === 'mark') this.mark = this.q.slice()
 
     this.speed = speed
-    this.smooth = smooth
-    this.path = path
 
     if (dragging && this.route) this.hold()
     this.keys = keys
@@ -145,7 +143,7 @@ export class Planner {
     if (a.axis !== undefined) {
       const step = clamp(a.target - a.raw, -90 * dt, 90 * dt)
       a.raw += step
-      next[a.axis] += this.smooth ? a.flow.update(step ? { angle: step } : {}, dt).angle || 0 : step
+      next[a.axis] += a.flow.update(step ? { angle: step } : {}, dt).angle || 0
 
       if (Math.abs(next[a.axis] - a.target) < 0.0001 && Math.abs(a.raw - a.target) < 0.0001) {
         next[a.axis] = a.target
@@ -191,7 +189,7 @@ export class Planner {
       this.dy *= 1 - alpha
     }
 
-    const cmd = this.smooth ? this.flow.update(input, seconds) : input
+    const cmd = this.flow.update(input, seconds)
     if (!Object.values(cmd).some((x) => Math.abs(x) > 1e-8)) {
       if (this.memory.start) this.memory = {}
       return
@@ -199,11 +197,11 @@ export class Planner {
 
     const n = Math.max(1, Math.ceil(seconds * 60 - 1e-8))
     const inc = Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, v / n]))
-    const settling = this.smooth && !Object.keys(input).length && Object.keys(cmd).every((k) => k === 'pan' || k === 'tilt')
+    const settling = !Object.keys(input).length && Object.keys(cmd).every((k) => k === 'pan' || k === 'tilt')
 
     for (let i = 0; i < n; i++) {
       const prior = settling && this.memory.prev
-      const advance = () => this.model.step(this.q, inc, seconds / n, this.memory, this.path === 'straight')
+      const advance = () => this.model.step(this.q, inc, seconds / n, this.memory, false)
       let result = advance()
 
       if (prior && result.why === 'Reach limit') {

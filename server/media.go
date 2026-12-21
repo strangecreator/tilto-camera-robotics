@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -28,6 +29,7 @@ var (
 // Each room has one publication. The camera controls its format, which
 // receivers must negotiate as-is. No frames are decoded on the server.
 type publication struct {
+	trace        string
 	pc           *webrtc.PeerConnection
 	video, audio *webrtc.TrackLocalStaticRTP
 	codec        webrtc.RTPCodecParameters
@@ -80,15 +82,24 @@ func (m *room) forward(p *publication, remote *webrtc.TrackRemote) {
 		p.ssrc = remote.SSRC()
 		p.video, _ = webrtc.NewTrackLocalStaticRTP(p.codec.RTPCodecCapability, "video", "camera")
 		local = p.video
+		if p.pc.ConnectionState() == webrtc.PeerConnectionStateConnected {
+			m.setMediaPausedLocked(false)
+		}
 	}
 	m.mu.Unlock()
 	if local == nil {
 		return
 	}
 
+	log.Printf("Media source=%s track=%s event=start", p.trace, remote.Kind())
 	for {
 		packet, _, err := remote.ReadRTP()
 		if err != nil {
+			reason := "read_failure"
+			if errors.Is(err, io.EOF) {
+				reason = "eof"
+			}
+			log.Printf("Media source=%s track=%s event=end reason=%s state=%s", p.trace, remote.Kind(), reason, p.pc.ConnectionState())
 			return
 		}
 		// Extension IDs are local to each leg. Pion writes fresh transport feedback.
@@ -139,6 +150,56 @@ func (m *room) detach(pc *webrtc.PeerConnection) {
 	closeAll(closing)
 }
 
+func unfinishedOffer(state webrtc.PeerConnectionState) bool {
+	return state == webrtc.PeerConnectionStateNew || state == webrtc.PeerConnectionStateConnecting
+}
+
+func replaceable(state webrtc.PeerConnectionState) bool {
+	switch state {
+	case webrtc.PeerConnectionStateDisconnected, webrtc.PeerConnectionStateClosed, webrtc.PeerConnectionStateFailed:
+		return true
+	}
+	return false
+}
+
+func (m *room) watch(pc *webrtc.PeerConnection, p *publication, publish bool) {
+	role := "viewer"
+	if publish {
+		role = "publisher"
+	}
+	started := time.Now()
+
+	// The deadline belongs to the initial handshake only. A peer can be
+	// reconnecting when this callback runs, long after the handshake finished.
+	deadline := time.AfterFunc(25*time.Second, func() {
+		if unfinishedOffer(pc.ConnectionState()) {
+			log.Printf("Media source=%s role=%s event=handshake_timeout", p.trace, role)
+			m.detach(pc)
+		}
+	})
+	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
+		if !unfinishedOffer(state) {
+			deadline.Stop()
+		}
+		log.Printf("Media source=%s role=%s state=%s elapsed=%s", p.trace, role, state, time.Since(started).Round(time.Millisecond))
+		switch state {
+		case webrtc.PeerConnectionStateConnected, webrtc.PeerConnectionStateDisconnected:
+			if publish {
+				m.mu.Lock()
+				// Pion may dispatch callbacks out of order or after a replacement.
+				if m.source == p && p.video != nil {
+					m.setMediaPausedLocked(pc.ConnectionState() != webrtc.PeerConnectionStateConnected)
+				}
+				m.mu.Unlock()
+			} else if state == webrtc.PeerConnectionStateConnected {
+				p.requestKeyframe()
+			}
+		case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
+			go m.detach(pc)
+		}
+	})
+}
+
 func (s *relay) reserve(m *room, publish, hasAudio bool) (*webrtc.PeerConnection, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -149,7 +210,15 @@ func (s *relay) reserve(m *room, publish, hasAudio bool) (*webrtc.PeerConnection
 	p := m.source
 	switch {
 	case publish && p != nil:
-		return nil, errBusy
+		if !replaceable(p.pc.ConnectionState()) {
+			return nil, errBusy
+		}
+		log.Printf("Media source=%s role=publisher event=replace state=%s", p.trace, p.pc.ConnectionState())
+		// Only a valid publisher token reaches reserve. Clear under the lock so
+		// late callbacks from the old peer cannot remove the replacement.
+		closing := m.clearLocked()
+		go closeAll(closing)
+		p = nil
 	case !publish && (p == nil || p.video == nil):
 		return nil, errMissing
 	case !publish && len(m.viewers) >= s.cfg.maxViews:
@@ -162,7 +231,7 @@ func (s *relay) reserve(m *room, publish, hasAudio bool) (*webrtc.PeerConnection
 	}
 
 	if publish {
-		p = &publication{pc: pc, keyframes: rate.NewLimiter(3, 2)}
+		p = &publication{trace: token(6), pc: pc, keyframes: rate.NewLimiter(3, 2)}
 		// A muted microphone may start sending only after the viewer has joined.
 		if hasAudio {
 			p.audio, _ = webrtc.NewTrackLocalStaticRTP(opus, "audio", "camera")
@@ -184,23 +253,7 @@ func (s *relay) reserve(m *room, publish, hasAudio bool) (*webrtc.PeerConnection
 		m.viewers[pc] = true
 	}
 
-	pc.OnConnectionStateChange(func(state webrtc.PeerConnectionState) {
-		switch state {
-		case webrtc.PeerConnectionStateConnected:
-			if !publish {
-				p.requestKeyframe()
-			}
-		case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
-			go m.detach(pc)
-		}
-	})
-
-	// Bound abandoned offers, including a client that never completes DTLS.
-	time.AfterFunc(25*time.Second, func() {
-		if pc.ConnectionState() != webrtc.PeerConnectionStateConnected {
-			m.detach(pc)
-		}
-	})
+	m.watch(pc, p, publish)
 	return pc, nil
 }
 

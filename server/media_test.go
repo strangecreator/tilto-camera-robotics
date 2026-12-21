@@ -169,9 +169,39 @@ func TestWebRTC(t *testing.T) {
 
 	operator := connect(t, url+"/control/v1/"+keys.ID+"/operator", keys.Operator)
 	expect(t, operator, `{"type":"presence","online":false}`)
+	device := connect(t, url+"/control/v1/"+keys.ID+"/device", keys.Device)
+	online := `{"type":"presence","online":true}`
+	offline := `{"type":"presence","online":false}`
+	expect(t, device, online)
+	expect(t, operator, online)
+
+	meeting.mu.Lock()
+	previous := meeting.source.pc
+	meeting.mu.Unlock()
 	check(t, source.Close())
 	expect(t, operator, "")
+	expect(t, device, offline)
 	request(t, "POST", base+"/subscribe", keys.View, offer, 409)
+
+	// Operator may reconnect before the camera. It must see the gateway
+	// offline until a new connection starts sending video.
+	rejoined := connect(t, url+"/control/v1/"+keys.ID+"/operator", keys.Operator)
+	expect(t, rejoined, offline)
+	replacement := testPeer(t)
+	_, err = replacement.AddTrack(camera)
+	check(t, err)
+	accept(t, replacement, request(t, "POST", base+"/publish", keys.Publish, offerJSON(t, replacement), 200))
+	meeting.detach(previous)
+	expect(t, device, online)
+	expect(t, rejoined, online)
+
+	back, first := testReceiver(t)
+	accept(t, back, request(t, "POST", base+"/subscribe", keys.View, offerJSON(t, back), 200))
+	await(first, webrtc.RTPCodecTypeVideo)
+
+	request(t, "DELETE", url+"/meetings/v1/"+keys.ID, keys.Publish, nil, 204)
+	expect(t, device, "")
+	expect(t, rejoined, "")
 }
 
 func TestPublicICE(t *testing.T) {
@@ -197,5 +227,21 @@ func TestPublicICE(t *testing.T) {
 	}
 	if !ice["udp"] || !ice["tcp"] {
 		t.Fatalf("incomplete set of candidates %v", ice)
+	}
+}
+
+func TestHandshakeDeadline(t *testing.T) {
+	for _, state := range []webrtc.PeerConnectionState{webrtc.PeerConnectionStateNew, webrtc.PeerConnectionStateConnecting} {
+		if !unfinishedOffer(state) || replaceable(state) {
+			t.Fatalf("expected handshake in progress for %s", state)
+		}
+	}
+	for _, state := range []webrtc.PeerConnectionState{webrtc.PeerConnectionStateConnected, webrtc.PeerConnectionStateDisconnected} {
+		if unfinishedOffer(state) {
+			t.Fatalf("handshake timeout must ignore %s", state)
+		}
+	}
+	if replaceable(webrtc.PeerConnectionStateConnected) || !replaceable(webrtc.PeerConnectionStateDisconnected) {
+		t.Fatal("allow replacement only after losing connectivity")
 	}
 }

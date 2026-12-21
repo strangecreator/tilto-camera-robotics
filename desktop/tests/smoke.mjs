@@ -60,10 +60,58 @@ async function start() {
   }
 }
 
+async function preferences(page, url) {
+  const change = async (changed) => {
+    for (const id of ['save', 'cancel']) assert.equal(await page.locator('#' + id).isEnabled(), changed)
+  }
+
+  await page.evaluate(() => {
+    localStorage.setItem('tilto.receiver.v1', JSON.stringify({
+      path: 'straight', response: 'direct', speed: 1.5, server: '', feed: ''
+    }))
+  })
+  await page.reload()
+  await page.waitForSelector('#settings')
+  assert.equal(await page.locator('#rate').textContent(), '1.0×')
+  assert.equal(await page.locator('#speed').inputValue(), '1')
+  await page.locator('#settings').click()
+  assert.equal(await page.locator('#options #check').count(), 0)
+  assert.equal(await page.locator('#updates #check').count(), 1)
+  await change(false)
+
+  await page.locator('#instruments').uncheck()
+  await change(true)
+  await page.locator('#instruments').check()
+  await change(false)
+
+  await page.locator('#server').fill(url)
+  await change(true)
+  assert.equal(await page.locator('#feed').inputValue(), url + '/updates/')
+  await page.locator('#feed').fill(url + '/independent/')
+  await page.locator('#server').fill('https://camera.example')
+  assert.equal(await page.locator('#feed').inputValue(), url + '/independent/')
+  await page.locator('#cancel').click()
+  await page.locator('#settings').click()
+  assert.equal(await page.locator('#server').inputValue(), '')
+  await change(false)
+
+  await page.locator('#server').fill(url)
+  await page.locator('#save').click()
+  await page.waitForSelector('#update:visible')
+  await page.locator('#settings').click()
+  assert.equal(await page.locator('#feed').inputValue(), url + '/updates/')
+  await change(false)
+  await page.locator('#settings').click()
+}
+
 async function exercise(url, calls) {
   const { instance, page } = await start()
 
   try {
+    await preferences(page, url)
+    assert.deepEqual(calls, ['/updates/latest.json'])
+    calls.length = 0
+
     const actual = await page.evaluate(async base => {
       const library = await import('/shared/meeting.js')
       const available = await window.tiltoDesktop.checkUpdate(base + '/updates/')
@@ -98,7 +146,7 @@ async function exercise(url, calls) {
   }
 }
 
-async function verifyLaunch() {
+async function verifyLaunch(url) {
   const { instance, page } = await start()
 
   try {
@@ -106,6 +154,10 @@ async function verifyLaunch() {
 
     const result = await page.evaluate(async () => (await fetch('/receiver/installed.json')).json())
     assert.deepEqual(result, { activated: true })
+    await page.locator('#settings').click()
+    assert.equal(await page.locator('#server').inputValue(), url)
+    assert.equal(await page.locator('#feed').inputValue(), url + '/updates/')
+    assert.equal(await page.locator('#save').isDisabled(), true)
   } finally {
     await instance.close()
   }
@@ -130,9 +182,10 @@ try {
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
 
-  await exercise(`http://127.0.0.1:${server.address().port}`, calls)
-  await verifyLaunch()
-  await verifyLaunch()
+  const url = 'http://127.0.0.1:' + server.address().port
+  await exercise(url, calls)
+  await verifyLaunch(url)
+  await verifyLaunch(url)
 
   console.log('PASS isolated renderer, loopback request, update cancellation, signed install, activation and persistence')
 } finally {

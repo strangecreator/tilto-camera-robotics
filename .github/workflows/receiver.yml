@@ -57,6 +57,8 @@ jobs:
       - run: npm run package -- --${{ matrix.target }} --${{ matrix.arch }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+          TILTO_MEETING_SERVER: ${{ vars.TILTO_MEETING_SERVER }}
+          TILTO_UPDATE_DIRECTORY: ${{ vars.TILTO_UPDATE_DIRECTORY }}
 
       - uses: actions/upload-artifact@v4
         with:

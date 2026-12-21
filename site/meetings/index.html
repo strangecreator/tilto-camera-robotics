@@ -18,13 +18,16 @@
       <a class="wordmark" href="/">
         <img src="/shared/brand/tilto-horizontal.svg?v=crystal" width="156" height="52" alt="TILTO Camera Robotics" />
       </a>
-      <div class="signal" id="status">Meetings</div>
+      <div class="signal" id="status" role="status">Meetings</div>
     </header>
     <main id="capture">
       <section class="view">
         <video id="local" playsinline muted autoplay></video>
         <div id="placeholder">
-          <img src="/shared/brand/tilto-symbol.png?v=crystal" width="120" height="120" alt="" />
+          <svg width="64" height="48" viewBox="0 0 64 48" aria-hidden="true">
+            <rect x="3" y="7" width="39" height="34" rx="8" />
+            <path d="M42 19 57 10Q61 8 61 12V36Q61 40 57 38L42 29" />
+          </svg>
           <span id="hint">Camera off</span>
         </div>
         <div class="tools" hidden id="tools">
@@ -61,6 +64,7 @@
           />
         </details>
         <button id="start" class="primary">Start meeting <span>→</span></button>
+        <button id="cancel" class="full" hidden>Cancel</button>
       </section>
       <section id="live" hidden>
         <small>MEETING ID</small>

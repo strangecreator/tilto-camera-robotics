@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
+import { home } from '../src/solver.mjs'
 import { Session } from '../src/session.mjs'
 import { Station, readProfile, stationAddress } from '../src/station.mjs'
 
@@ -79,6 +80,8 @@ test('coordinated motion starts at the measured frame and the gateway preserves 
   assert.deepEqual(writes, [{ op: 'enable', frame: 1, manual: true, holdAll: true, multiTurnJ6: true }])
   device.observe(frame({ owned: true, enabled: true, frame: 2 }), 70)
   input(80, { keys: ['KeyW'], smooth: false })
+  assert.equal(writes.length, 1)
+  input(110, { keys: ['KeyW'], smooth: false })
   assert.ok(device.active)
   assert.equal(writes.length, 3)
   assert.equal(writes[1].start, true)
@@ -89,11 +92,45 @@ test('coordinated motion starts at the measured frame and the gateway preserves 
   assert.equal(writes[2].press, writes[1].press)
   assert.equal(writes[2].frame, 2)
 
-  session.receive({ type: 'presence', online: false }, 90)
+  session.receive({ type: 'presence', online: false }, 120)
   assert.equal(writes.at(-1).op, 'stop')
   assert.equal(device.engaged, 6)
   assert.equal(device.active, false)
   assert.ok(!writes.some((w) => w.op === 'release'))
+})
+
+test('return to start sends calibrated meeting counts over the nearest J6 arc', () => {
+  const start = [18, -14, -44, 50, 5, -746].map(profile.count)
+  const target = [...home.slice(0, 5), -720].map(profile.count)
+  const pose = (counts, n) => {
+    const state = frame({ frame: n, owned: n > 1, enabled: n > 1 })
+    state.rows.forEach((row, i) => {
+      row.pos = row.goal = counts[i]
+    })
+    return state
+  }
+  const { device, writes, input } = station(pose(start, 1))
+
+  input(20, { action: 'acquire' })
+  device.observe(pose(start, 2), 40)
+  input(50, { action: 'reset' })
+
+  let actual = start
+  for (let i = 1; i < 50; i++) {
+    const now = 50 + 30 * i
+    device.observe(pose(actual, i + 2), now)
+    input(now, {})
+    const next = writes.at(-1).counts
+    if (!next) continue
+
+    assert.ok(!device.planner.model.sweep(actual.map(profile.angle), next.map(profile.angle)))
+    assert.ok(next[5] <= actual[5] && next[5] >= target[5])
+    actual = next
+  }
+
+  assert.equal(device.active, true)
+  assert.equal(device.planner.moving, false)
+  assert.deepEqual(actual, target)
 })
 
 test('a foreign owner, a thermal event or stale readings preclude motion', () => {

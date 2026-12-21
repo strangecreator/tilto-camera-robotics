@@ -228,11 +228,14 @@ video {
   color: var(--dim);
   font-size: 14px;
 }
-#placeholder img {
+#placeholder svg {
   display: block;
-  width: clamp(80px, 13svh, 132px);
+  width: clamp(46px, 7svh, 64px);
   height: auto;
-  filter: drop-shadow(0 10px 24px #03151280);
+  fill: none;
+  stroke: #91b9ae;
+  stroke-width: 2.8;
+  stroke-linejoin: round;
 }
 .tools {
   position: absolute;

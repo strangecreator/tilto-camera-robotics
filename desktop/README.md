@@ -85,13 +85,22 @@ This creates the private key and replaces the local public key. Back up the priv
 Commit the public key and rebuild all installers. Existing installs only trust the key they shipped with.
 A key change requires distributing a fresh installer.
 
+## Meeting server defaults
+
+Set `TILTO_MEETING_SERVER` in the build environment to prefill the editable HTTPS origin.
+The update directory follows that origin under `/updates/`. Set `TILTO_UPDATE_DIRECTORY` for a separate update host or path.
+The same variables work in the desktop GitHub Actions workflow as repository variables.
+The packaging step writes the validated addresses into `receiver/deployment.json` inside the signed archive.
+Saved user settings override the defaults. Clearing the update directory restores the automatic path.
+A portable build without these variables starts with blank addresses. The user can set them in Settings.
+
 ## Publish an update
 
 1. Set a higher `major.minor.patch` version with `npm version patch --no-git-tag-version` and review both npm metadata files.
 2. Run `npm test`. With `TILTO_SIGNING_KEY` pointing to the matching private key, run `npm run release`.
 3. In `update-feed/`, copy the versioned ASAR file to the server's `TILTO_UPDATES` directory first.
    Check its size and checksum, then atomically replace `latest.json`. Keep older versioned files available for users with pending offers.
-4. Save the relay address in **Settings → Meeting server**. The default feed is `/updates/` on that server.
+4. Check the relay address in **Settings → Meeting server**. The default feed is `/updates/` on that server.
    To publish updates separately, enter the full HTTPS directory under **Update directory**. A pasted invitation never selects a feed.
 5. On a receiver running the previous build, check for updates. Confirm that **Update** appears. Cancel once and verify the app keeps running.
    End the call, choose **Update**, then **Install and restart**. Verify the new version under Settings after relaunch.

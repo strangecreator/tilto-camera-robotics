@@ -1,51 +1,21 @@
 import { controls } from './controls.js'
 import { el, track } from './instruments.js'
 import { videoOutput } from './stabilizer.js'
-import { negotiate, parseInvite, serverAddress } from '/shared/meeting.js'
+import { subscription } from './subscription.js'
+import { defaults, settings, save, preferences, updateDirectory } from './preferences.js'
 
-const defaults = {
-  speed: 1,
-  path: 'best',
-  response: 'smooth',
-  steady: 'steady',
-  strength: 90,
-  smoothing: 180,
-  margin: 7,
-  server: '',
-  feed: '',
-  instruments: true,
-  fill: false,
-  volume: 80,
-  sensitivity: 1
-}
-const preferences = 'tilto.receiver.v1'
-const settings = { ...defaults }
-try {
-  const saved = JSON.parse(localStorage.getItem(preferences))
-  for (const key of Object.keys(defaults)) if (typeof saved?.[key] === typeof defaults[key]) settings[key] = saved[key]
-} catch {
-  // A fresh profile can always open a pasted meeting URL.
-}
+import { parseInvite } from '/shared/meeting.js'
 
 const video = el('video')
 const stage = el('stage')
 const desktop = window.tiltoDesktop
 let call,
-  lastFrame = 0,
-  checking = false,
+  checking,
   installing = false
 
 function message(text) {
   el('message').textContent = text
   el('message').hidden = !text
-}
-
-function save() {
-  try {
-    localStorage.setItem(preferences, JSON.stringify(settings))
-  } catch {
-    message('Settings are available for this session only.')
-  }
 }
 
 function connection(text, kind = '') {
@@ -56,15 +26,12 @@ function connection(text, kind = '') {
 function standby(title, hint) {
   el('emptyTitle').textContent = title
   el('emptyHint').textContent = hint
-  el('idle').hidden = false
   stage.classList.remove('streaming')
+  el('idle').hidden = false
 }
 
-const fresh = () =>
-  !!call && call.pc?.connectionState === 'connected' && lastFrame > 0 && performance.now() - lastFrame < 650
 const output = videoOutput(video, el('frame'), stage, settings, (now, size, fps, zoom, locked) => {
-  if (!call) return
-  lastFrame = now
+  if (!call?.frame(now)) return
   if (!el('idle').hidden) {
     el('idle').hidden = true
     stage.classList.add('streaming')
@@ -74,23 +41,15 @@ const output = videoOutput(video, el('frame'), stage, settings, (now, size, fps,
   el('resolution').textContent = [size, fps ? fps + ' fps' : '', zoom.toFixed(2) + '×'].filter(Boolean).join('  ·  ')
   el('tracking').textContent = locked ? 'Tracking' : 'Low detail'
 })
-const arm = controls(settings, output, fresh, message)
+
+const arm = controls(settings, output, () => !!call?.fresh(), message)
 
 function leave(reason = '') {
-  const old = call
-  if (!old) return
-  arm.disconnect()
+  if (!call) return
+  call.close()
   call = null
-  old.abort.abort()
-  clearInterval(old.watchdog)
-  old.pc?.close()
-  output.stop()
-  video.srcObject = null
-  lastFrame = 0
   el('inCall').hidden = true
   el('joinForm').hidden = false
-  el('resolution').textContent = ''
-  el('tracking').textContent = 'Waiting for video'
   el('id').textContent = ''
   el('update').disabled = false
   connection('Offline')
@@ -102,19 +61,21 @@ function audio() {
   el('audio').textContent = video.muted ? 'Unmute' : 'Mute'
 }
 
-async function play() {
+async function play(stream) {
+  if (video.srcObject !== stream) video.srcObject = stream
   try {
     await video.play()
   } catch {
-    if (!call) return
+    if (video.srcObject !== stream) return
     video.muted = true
     audio()
-    await video.play().catch(() => message('Playback paused. Click Unmute to resume.'))
+    await video.play().catch(() => {
+      if (stream === video.srcObject) message('Playback paused. Click Unmute to resume.')
+    })
   }
 }
 
-async function subscribe(room) {
-  const active = (call = { abort: new AbortController() })
+function subscribe(room) {
   el('joinForm').hidden = true
   el('inCall').hidden = false
   el('id').textContent = room.id
@@ -126,51 +87,30 @@ async function subscribe(room) {
   video.muted = false
   audio()
 
-  const start = performance.now()
-  active.watchdog = setInterval(() => {
-    if (active !== call) return
-    const elapsed = performance.now() - (lastFrame || start)
-    if (elapsed > (lastFrame ? 10000 : 23000)) return leave('No video received. Check the phone and rejoin.')
-    if (lastFrame && !fresh() && el('idle').hidden) {
-      arm.stop()
-      connection('Paused', 'busy')
-      standby('Video interrupted', 'Motion control paused. Waiting for the camera.')
-    }
-  }, 150)
-
-  try {
-    while (call === active) {
-      const pc = (active.pc = new RTCPeerConnection())
-      const stream = new MediaStream()
-      video.srcObject = stream
-      pc.ontrack = (event) => {
-        if (call !== active || pc !== active.pc) return
-        stream.addTrack(event.track)
-        play()
-      }
-      pc.onconnectionstatechange = () => {
-        if (call !== active || active.pc !== pc) return
-        if (['failed', 'closed'].includes(pc.connectionState)) leave('Meeting ended or connection lost.')
-        if (pc.connectionState === 'disconnected') arm.stop()
-      }
-
-      try {
-        await negotiate(pc, room, active.abort.signal)
-      } catch (error) {
-        if (error.status !== 409 || performance.now() - start > 12000) throw error
-        active.pc = null
-        pc.close()
-        await new Promise((resolve) => setTimeout(resolve, 550))
-        continue
-      }
-      if (call !== active) return
-      output.start()
+  el('audio').disabled = true
+  call = subscription(room, {
+    play,
+    start: output.start,
+    live() {
+      el('audio').disabled = false
       arm.connect(room)
-      break
+    },
+    end: leave,
+    wait(state, hint) {
+      if (el('connection').textContent === state) return
+      arm.stop()
+      connection(state, 'busy')
+      standby(state === 'Paused' ? 'Video interrupted' : 'Reconnecting…', hint)
+    },
+    detach() {
+      arm.disconnect()
+      output.stop()
+      el('audio').disabled = true
+      video.srcObject = null
+      el('resolution').textContent = ''
+      el('tracking').textContent = 'Waiting for video'
     }
-  } catch (error) {
-    if (call === active) leave(error.message)
-  }
+  })
 }
 
 el('joinForm').onsubmit = (event) => {
@@ -187,7 +127,7 @@ window.addEventListener('pagehide', () => leave())
 el('audio').onclick = () => {
   video.muted = !video.muted
   audio()
-  play()
+  if (video.srcObject) play(video.srcObject)
 }
 
 function sliders() {
@@ -201,87 +141,42 @@ function sliders() {
     input.oninput = () => {
       settings[key] = Number(input.value)
       paint()
-      save()
+      save(message)
     }
     paint()
   }
 }
 
-function choices() {
-  for (const key of ['path', 'response', 'steady']) {
-    for (const button of el(key).querySelectorAll('button')) {
-      button.setAttribute('aria-pressed', String(settings[key] === button.dataset.value))
-      button.onclick = () => {
-        settings[key] = button.dataset.value
-        choices()
-        arm.draw()
-        save()
-        if (key === 'steady') output.reset()
-      }
-    }
+function steady() {
+  for (const button of el('steady').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(settings.steady === button.dataset.value))
   }
   el('filters').hidden = settings.steady === 'raw'
+}
+
+el('steady').onclick = (event) => {
+  if (!event.target.dataset.value) return
+  settings.steady = event.target.dataset.value
+  steady()
+  save(message)
+  output.reset()
 }
 
 el('defaults').onclick = () => {
   for (const key of ['strength', 'smoothing', 'margin']) settings[key] = defaults[key]
   sliders()
   output.reset()
-  save()
+  save(message)
 }
 
-function apply() {
+function apply(changed) {
   el('hud').hidden = !settings.instruments
   video.volume = settings.volume / 100
   output.resize()
-}
-
-const fields = ['server', 'feed', 'instruments', 'fill', 'volume', 'sensitivity']
-function panel(open) {
-  if (open) arm.stop()
-  el('controls').hidden = open
-  el('preferences').hidden = !open
-  el('settings').setAttribute('aria-pressed', String(open))
-  el('error').textContent = ''
-  if (open) {
-    for (const key of fields) {
-      const prop = typeof defaults[key] === 'boolean' ? 'checked' : 'value'
-      el(key)[prop] = settings[key]
-    }
-  }
-  arm.draw()
-}
-
-el('settings').onclick = () => panel(el('preferences').hidden)
-el('cancel').onclick = () => panel(false)
-el('preferences').onsubmit = (event) => {
-  event.preventDefault()
-  const next = {}
-  for (const key of fields) {
-    const input = el(key)
-    next[key] =
-      input.type === 'checkbox' ? input.checked : input.type === 'range' ? Number(input.value) : input.value.trim()
-  }
-  try {
-    if (next.server) next.server = serverAddress(next.server)
-    if (next.feed) next.feed = serverAddress(next.feed, true)
-  } catch (error) {
-    el('error').textContent = error.message
-    return
-  }
-  const changed = next.server !== settings.server || next.feed !== settings.feed
-  Object.assign(settings, next)
-  save()
-  apply()
-  panel(false)
   if (changed) check()
 }
 
-function feed() {
-  if (settings.feed) return serverAddress(settings.feed, true)
-  if (settings.server) return serverAddress(settings.server) + '/updates/'
-  return ''
-}
+const panel = preferences(arm, apply, message)
 
 async function check() {
   if (!desktop || installing) return
@@ -289,23 +184,21 @@ async function check() {
   el('update').hidden = true
   el('check').disabled = true
   try {
-    const url = feed()
+    const url = updateDirectory()
     if (!url) {
-      el('updateStatus').textContent = 'Save a server or update directory to check for releases.'
+      el('updateStatus').textContent = ''
       return
     }
-    el('updateStatus').textContent = 'Checking for updates…'
+    el('updateStatus').textContent = 'Checking…'
     const result = await desktop.checkUpdate(url)
     if (serial !== checking) return
-    el('updateStatus').textContent = result
-      ? 'Version ' + result.version + ' available. Leave any active call to update.'
-      : 'Up to date'
+    el('updateStatus').textContent = result ? 'Version ' + result.version + ' available' : 'Up to date'
     el('update').hidden = !result
     el('update').title = result ? 'Install ' + result.version : ''
   } catch (error) {
     if (serial === checking) el('updateStatus').textContent = error.message
   } finally {
-    if (serial === checking) el('check').disabled = false
+    if (serial === checking) el('check').disabled = !updateDirectory()
   }
 }
 
@@ -324,10 +217,10 @@ el('update').onclick = async () => {
   el('update').textContent = 'Update'
 }
 el('version').textContent = desktop ? 'TILTO ' + desktop.version : 'Browser receiver'
-el('check').hidden = !desktop
+el('updates').hidden = !desktop
 el('feed').disabled = !desktop
 sliders()
-choices()
+steady()
 apply()
 check()
 setInterval(check, 6 * 60 * 60 * 1000)

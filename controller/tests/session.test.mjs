@@ -52,6 +52,7 @@ test('malformed, mixed and stale input never arms the simulated device', () => {
     { dx: NaN },
     { dy: 8193 },
     { speed: 0 },
+    { speed: 1.6 },
     { path: 'fast' },
     { smooth: 1 },
     { joint: [5, 9] },
@@ -77,23 +78,24 @@ test('an expired heartbeat and a departed operator stop motion while six motors 
   assert.equal(unauthorised.active, false)
   send({ action: 'acquire' })
   send({ action: 'mark' })
-  const before = send({ keys: ['KeyW'], smooth: false })
+  let before
+  for (let i = 0; i < 4; i++) before = send({ keys: ['KeyW'] })
   assert.equal(before.active, true)
   assert.equal(before.marked, true)
   assert.ok(before.delta[1] > 2)
 
-  s.advance(620, 0.04)
+  s.advance(800, 0.04)
   assert.equal(d.active, false)
   assert.equal(d.engaged, 6)
   assert.deepEqual(d.joints, before.joints)
-  s.receive({ type: 'input', tick: before.tick, seq: 20, action: 'acquire' }, 621)
+  s.receive({ type: 'input', tick: before.tick, seq: 20, action: 'acquire' }, 801)
   assert.equal(d.active, false)
-  s.receive({ type: 'presence', online: false }, 622)
+  s.receive({ type: 'presence', online: false }, 802)
   assert.equal(d.planner.mark, null)
-  s.receive({ type: 'presence', online: true }, 623)
+  s.receive({ type: 'presence', online: true }, 803)
   assert.equal(d.active, false)
   assert.equal(d.engaged, 6)
-  assert.equal(s.report(624).moving, false)
+  assert.equal(s.report(804).moving, false)
 })
 
 test('A, D, W, S, lift, roll, drag and Look use the physical camera axes', () => {
@@ -168,17 +170,48 @@ test('a joint slider changes one axis with interpolation and clearance checks', 
   assert.ok(/roll|clearance/i.test(r.status), r.status)
 })
 
-test('both path modes keep feasible positions at wrist and roll boundaries during combined input', () => {
-  for (const path of ['best', 'straight']) {
-    const { d, send } = rig()
-    send({ action: 'acquire', path })
-    for (const keys of [['ArrowRight'], ['KeyD', 'TiltUp'], ['KeyW', 'PanLeft'], ['KeyS'], ['KeyA'], ['KeyW']]) {
-      for (let i = 0; i < 60; i++) {
-        const r = send({ keys: i < 52 ? keys : [], path })
-        assert.ok(r.active)
-        assert.ok(r.joints.every(Number.isFinite))
-        assert.ok(!d.planner.model.check(r.joints))
-      }
+test('legacy settings follow the same smooth, best-effort route at a maximum of 1×', () => {
+  const { d, send } = rig()
+  const old = rig()
+  send({ action: 'acquire' })
+  old.send({ action: 'acquire' })
+
+  for (const keys of [['ArrowRight'], ['KeyD', 'TiltUp'], ['KeyW', 'PanLeft'], ['KeyS'], ['KeyA'], ['KeyW']]) {
+    for (let i = 0; i < 60; i++) {
+      const input = { keys: i < 52 ? keys : [] }
+      const r = send(input)
+      const legacy = old.send({ ...input, speed: 1.5, smooth: false, path: 'straight' })
+
+      assert.equal(old.d.planner.speed, 1)
+      assert.ok(r.active && legacy.active)
+      assert.deepEqual(legacy.joints, r.joints)
+      assert.ok(r.joints.every(Number.isFinite))
+      assert.ok(!d.planner.model.check(r.joints))
     }
   }
+})
+
+test('return to start checks the complete route and can be interrupted without releasing torque', () => {
+  const { d, send } = rig()
+  d.joints = [101, -65, -50, -33, 66, -121]
+  assert.ok(!d.planner.model.check(d.joints))
+  const start = send({ action: 'acquire' })
+  const blocked = send({ action: 'reset' })
+
+  assert.equal(blocked.moving, false)
+  assert.match(blocked.status, /clearance/)
+  assert.deepEqual(blocked.joints, start.joints)
+
+  send({ action: 'stop' })
+  d.joints = [25, -12, -30, 45, -8, 731]
+  send({ action: 'acquire' })
+  const moving = send({ action: 'reset', speed: 0.4 })
+
+  assert.equal(moving.moving, true)
+  assert.equal(d.planner.speed, 0.4)
+  const stopped = send({ action: 'stop' })
+
+  assert.equal(stopped.active, false)
+  assert.equal(stopped.torque, true)
+  assert.deepEqual(send().joints, moving.joints)
 })

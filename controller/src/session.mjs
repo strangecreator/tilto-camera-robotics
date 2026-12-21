@@ -44,7 +44,9 @@ export function validate(data, limits) {
   }
   if ((action || joint) && (keys.length || dx || dy)) return null
 
-  return { tick, seq, keys, dx, dy, look, speed, smooth, path, action, joint, turn }
+  // Older receivers can still send 1.5×, straight or direct. Validate their
+  // wire format above, then apply one motion profile for every operator.
+  return { tick, seq, keys, dx, dy, look, speed: Math.min(speed, 1), action, joint, turn }
 }
 
 export function pairing(link) {

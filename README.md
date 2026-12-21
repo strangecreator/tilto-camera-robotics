@@ -45,12 +45,17 @@ For a first camera test the phone alone is enough. Perform motion checks with a 
 | Drag on the picture or select Look | Aim the camera |
 | Left / right arrow | Roll |
 | Wheel or zoom buttons | Change the local view |
-| Set mark / Glide back | Save a pose for this session and return to it |
+| Return to start / R | Move to the calibrated meeting pose using the nearest equivalent J6 angle |
 | Joint travel | Expand the six joint readouts and controls |
 | Stop | Halt movement while preserving the hold |
 | Torque | Request holding torque or release it when enabled by the local gateway |
 
+The receiver uses smooth, best-effort movement at 0.1× to 1.0× speed. Drag or use a movement key to interrupt a return.
+Use **Stop** or **Esc** to halt and hold.
+
 Control starts inactive. The operator needs a live image and current telemetry. A lost connection requires explicit reacquisition.
+The receiver retries a lost picture for up to 75 seconds. The phone can restore its stream in the same meeting
+for up to a minute while the page remains open with camera access. Choose **Acquire** when the picture and arm readings are live again.
 The arm gateway validates commands and stops on stale input. See the [hardware setup and local cutoff procedure](controller/README.md#supervised-usb-operation).
 
 ## Run a local demo

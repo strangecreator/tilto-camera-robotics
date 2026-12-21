@@ -28,6 +28,7 @@ export function confirmAction(title, text, label, action) {
 
 export function controls(settings, output, videoReady, showMessage) {
   let socket,
+    retry,
     last,
     received,
     seq = 0,
@@ -58,7 +59,7 @@ export function controls(settings, output, videoReady, showMessage) {
     document.querySelectorAll('.pressed').forEach((button) => button.classList.remove('pressed'))
   }
 
-  function send(action = '', extra = {}) {
+  function send(action = '') {
     if (!canSend() || (action !== 'stop' && !live())) return
     if (socket.bufferedAmount > 8192) {
       socket.close()
@@ -77,12 +78,11 @@ export function controls(settings, output, videoReady, showMessage) {
         dx: idle ? 0 : clamp(dx, -8192, 8192),
         dy: idle ? 0 : clamp(dy, -8192, 8192),
         look: looking(),
-        speed: settings.speed,
-        smooth: settings.response === 'smooth',
-        path: settings.path,
+        speed: clamp(settings.speed, 0.1, 1),
+        smooth: true,
+        path: 'best',
         action,
-        joint: action || !active() ? null : joint,
-        ...extra
+        joint: action || !active() ? null : joint
       })
     )
     dx = dy = 0
@@ -98,10 +98,10 @@ export function controls(settings, output, videoReady, showMessage) {
     draw()
   }
 
-  function action(name, extra = {}) {
+  function action(name) {
     if (!active()) return
     clearInput()
-    send(name, extra)
+    send(name)
   }
 
   function acquire() {
@@ -140,18 +140,13 @@ export function controls(settings, output, videoReady, showMessage) {
     el('enable').hidden = !holding || drive
     el('enable').disabled = !ready() || acquiring
     stage.classList.toggle('active', !!drive)
-    for (const button of document.querySelectorAll('[data-motion]')) {
-      button.disabled =
-        !drive ||
-        (button.dataset.action === 'glide' && !state?.marked) ||
-        (button.hasAttribute('data-turn') && settings.path !== 'best')
-    }
-    for (const button of document.querySelectorAll('#path button,#response button')) button.disabled = !!state?.moving
+    for (const button of document.querySelectorAll('[data-motion]')) button.disabled = !drive
     if (!state && el('question').open) el('question').close()
     paint(state, drive)
   }
 
   function disconnect() {
+    clearTimeout(retry)
     stop()
     socket?.close()
     socket = last = null
@@ -159,8 +154,9 @@ export function controls(settings, output, videoReady, showMessage) {
     draw()
   }
 
-  function connect(room) {
+  function connect(room, attempt = 0) {
     disconnect()
+    if (!attempt) showMessage('')
     if (!room.operatorToken) {
       blocked = true
       draw()
@@ -169,7 +165,9 @@ export function controls(settings, output, videoReady, showMessage) {
     const url = new URL('/control/v1/' + room.id + '/operator', room.origin)
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
     const ws = (socket = new WebSocket(url))
-    ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token: room.operatorToken }))
+    ws.onopen = () => {
+      if (socket === ws) ws.send(JSON.stringify({ type: 'auth', token: room.operatorToken }))
+    }
     ws.onmessage = (event) => {
       if (socket !== ws) return
       let data
@@ -179,6 +177,8 @@ export function controls(settings, output, videoReady, showMessage) {
         return
       }
       if (data.type === 'presence') {
+        if (attempt) showMessage('')
+        attempt = 0
         paired = data.online
         last = null
         stop()
@@ -202,13 +202,21 @@ export function controls(settings, output, videoReady, showMessage) {
       if (!last.active && enabled) stop()
       draw()
     }
-    ws.onclose = () => {
+    ws.onclose = (event) => {
       if (ws !== socket) return
       socket = last = null
       paired = false
       blocked = true
       stop()
-      showMessage('Control unavailable. Check the pairing or rejoin to take the free operator slot.')
+
+      // A broken control socket should not take down a healthy picture. Never replay a command.
+      const transient = event.code === 1006 || event.code === 1011 || event.reason === 'Control role unavailable'
+      if (transient && attempt < 5) {
+        showMessage('Reconnecting controls…')
+        retry = setTimeout(() => connect(room, attempt + 1), Math.min(500 * 2 ** attempt, 4000))
+      } else {
+        showMessage('Control unavailable. Check the pairing or rejoin to take the free operator slot.')
+      }
     }
   }
 
@@ -246,22 +254,7 @@ export function controls(settings, output, videoReady, showMessage) {
   setupJoints((target) => {
     if (active()) joint = target
   })
-  for (const button of document.querySelectorAll('[data-action]')) button.onclick = () => action(button.dataset.action)
-  for (const button of document.querySelectorAll('[data-turn]')) {
-    button.onclick = () => {
-      const turn = Number(el('degrees').value) * Number(button.dataset.turn)
-      if (!Number.isFinite(turn) || Math.abs(turn) < 0.1 || Math.abs(turn) > 1e6 || Number(el('degrees').value) <= 0) {
-        return showMessage('Enter a positive J6 turn of 0.1 to 1,000,000 degrees.')
-      }
-      action('hold')
-      confirmAction(
-        `Turn ${Math.abs(turn)}° ${turn < 0 ? 'left' : 'right'}?`,
-        'Check the full sweep and confirm the phone is untethered. Stop or Esc interrupts the turn.',
-        'Start turn',
-        () => action('turn', { turn })
-      )
-    }
-  }
+  el('returnHome').onclick = () => action('reset')
 
   for (const [name, first, second, negative, positive] of commands) {
     const bank = document.createElement('div')

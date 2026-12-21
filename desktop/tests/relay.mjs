@@ -31,10 +31,20 @@ async function localAddress() {
   return address
 }
 
-async function checkBrand(page) {
-  const logo = page.getByRole('img', { name: 'TILTO Camera Robotics' })
-  assert.equal(await logo.isVisible(), true)
-  assert.equal(await logo.getAttribute('src'), '/shared/brand/tilto-horizontal.svg?v=crystal')
+async function checkBrand(page, phone) {
+  if (phone) {
+    const logo = page.getByRole('img', { name: 'TILTO Camera Robotics' })
+    assert.equal(await logo.isVisible(), true)
+    assert.equal(await logo.getAttribute('src'), '/shared/brand/tilto-horizontal.svg?v=crystal')
+    assert.equal(await page.locator('#placeholder svg').count(), 1)
+  } else {
+    assert.equal(await page.locator('aside img').count(), 0)
+    assert.equal(await page.locator('#idle .emblem').isVisible(), true)
+    assert.equal(await page.locator('#turn, #path, #response, [data-action=mark], [data-action=glide]').count(), 0)
+    assert.equal(await page.getByText('Shortcuts', { exact: true }).count(), 0)
+    assert.equal(await page.getByRole('button', { name: 'Travel W' }).count(), 1)
+    assert.equal(await page.locator('#speed').getAttribute('max'), '1')
+  }
 
   for (const size of [16, 32]) {
     const icon = page.locator(`link[rel="icon"][sizes="${size}x${size}"]`)
@@ -56,11 +66,17 @@ async function checkBrand(page) {
 async function startPhone(page, server) {
   // Keep the private invite in this test page instead of overwriting the user's clipboard.
   await page.addInitScript(() => {
+    window.RTCPeerConnection = class extends window.RTCPeerConnection {
+      constructor(...args) {
+        super(...args)
+        window.sender = this
+      }
+    }
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.invitation = text } } })
   })
 
   await page.goto(server + '/meetings/')
-  await checkBrand(page)
+  await checkBrand(page, true)
   await page.locator('#start').click()
   await page.waitForSelector('#live', { timeout: 15000 })
 
@@ -72,10 +88,22 @@ async function startPhone(page, server) {
   return { link: await copy('link'), device: await copy('device') }
 }
 
-async function exercise(page, invite) {
+async function exercise(page, invite, phone) {
   page.setDefaultTimeout(10000)
   await page.waitForLoadState('load')
   await page.evaluate(() => {
+    window.sent = []
+    const send = WebSocket.prototype.send
+
+    WebSocket.prototype.send = function (data) {
+      const packet = JSON.parse(data)
+      if (packet.type === 'input') {
+        window.sent.push(packet)
+        window.controlSocket = this
+      }
+      send.call(this, data)
+    }
+
     window.RTCPeerConnection = class extends window.RTCPeerConnection {
       constructor(...args) {
         super(...args)
@@ -107,11 +135,65 @@ async function exercise(page, invite) {
   await page.keyboard.down('KeyD')
   await page.waitForFunction(old => document.querySelector('#location').textContent !== old, before)
   await page.keyboard.up('KeyD')
+  await page.locator('#returnHome').click()
+  await page.waitForFunction(() => window.sent.some(input => input.action === 'reset'))
+  await page.waitForFunction(old => document.querySelector('#location').textContent === old, before)
+  assert(await page.evaluate(() => window.sent.every(input => input.speed <= 1 && input.path === 'best' && input.smooth)))
   await page.locator('#stop').click()
   await page.waitForFunction(() => document.querySelector('#stop').disabled)
   assert.equal(await page.locator('#torque').getAttribute('aria-checked'), 'true')
 
+  // Drop only the receiver, then lose the publisher. Both must recover in the same meeting.
+  const meeting = await page.locator('#id').textContent()
+  const restored = async () => {
+    await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Live', null, { timeout: 35000 })
+    await page.waitForFunction(() => document.querySelector('#device').textContent === 'Simulated')
+    assert.equal(await page.locator('#id').textContent(), meeting)
+    assert.equal(await page.locator('#returnHome').isDisabled(), true)
+    assert.equal(await page.locator('#enable').isEnabled(), true)
+    assert.equal(await page.locator('#audio').textContent(), 'Unmute')
+  }
+  await page.locator('#audio').click()
+  await page.locator('#enable').click()
+  await page.waitForSelector('#returnHome:enabled')
+  await page.evaluate(() => {
+    window.activePeer.close()
+    window.activePeer.dispatchEvent(new Event('connectionstatechange'))
+  })
+  await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Reconnecting')
+  await restored()
+  assert.equal(await phone.locator('#status').textContent(), 'Live')
+
+  // A stalled picture can also occur while both peers still report connected.
+  await page.evaluate(() => document.querySelector('#video').pause())
+  await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Paused')
+  await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Reconnecting')
+  await restored()
+
+  await page.waitForFunction(() => window.controlSocket.readyState === WebSocket.OPEN)
+  await page.evaluate(() => {
+    window.controlSocket.dispatchEvent(new CloseEvent('close', { code: 1006 }))
+    window.controlSocket.close()
+  })
+  await page.waitForFunction(() => document.querySelector('#device').textContent !== 'Simulated')
+  await restored()
+
+  await phone.evaluate(() => {
+    window.sender.close()
+    window.sender.dispatchEvent(new Event('connectionstatechange'))
+  })
+  await page.waitForFunction(() => document.querySelector('#connection').textContent !== 'Live')
+  await restored()
+  assert.equal(await phone.locator('#status').textContent(), 'Live')
+
+  // Leaving during the retry delay must cancel the pending attempt.
+  await page.evaluate(() => {
+    window.activePeer.close()
+    window.activePeer.dispatchEvent(new Event('connectionstatechange'))
+  })
   await page.locator('#leave').click()
+  await pause(900)
+  assert.equal(await page.evaluate(() => window.activePeer.connectionState), 'closed')
   assert.equal(await page.locator('#connection').textContent(), 'Offline')
 }
 
@@ -153,10 +235,10 @@ try {
 
   receiver = await desktop.launch({ executablePath: executable ? resolve(executable) : electron, args, timeout: 18000 })
 
-  await exercise(await receiver.firstWindow({ timeout: 10000 }), link)
+  await exercise(await receiver.firstWindow({ timeout: 10000 }), link, phone)
   await phone.locator('#end').click()
 
-  console.log('PASS synthetic phone, relayed video and audio, desktop receiver, simulated motion, stop and leave')
+  console.log('PASS synthetic media, simulated motion, return, peer, picture and control recovery, stop and leave')
 } finally {
   await receiver?.close()
   await camera?.close()

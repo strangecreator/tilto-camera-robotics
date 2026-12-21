@@ -97,6 +97,21 @@ The limit is 16 KiB per frame and 120 frames per second with a burst of 50. Fram
 If the outgoing queue fills or stalls for 300 ms, the affected socket closes. Control transport is independent of the media receiver.
 The gateway owns command validation and the motion watchdog. The receiver should stop issuing commands when video stalls.
 
-Unconnected offers expire after 25 seconds. When the publisher connection closes or fails, all viewers and control sockets disconnect.
-Its credentials stay valid for a two-minute reconnection window. A fresh publication can use that room again. The same grace period
-applies to a new room awaiting its first publication. All rooms expire after 12 hours. Expiration runs every ten seconds.
+For older operator builds the relay caps incoming speed requests at 1×. Slower requests pass through as sent.
+The gateway validates movement parameters again and remains responsible for stopping on stale inputs.
+
+## Network recovery
+
+Unconnected offers expire after 25 seconds. The relay cancels this handshake deadline once the peer connects.
+If the camera temporarily loses ICE connectivity, the relay pauses control forwarding, drops queued commands and
+announces offline presence to the gateway so it stops the previous motion. A fresh camera offer using the original
+publisher credential can replace a disconnected or failed publication. A second offer while the first is healthy returns 409.
+
+When a publisher closes or is replaced, its viewers and operator disconnect. The gateway remains paired during a two-minute
+reconnection window. The same room tokens work for the camera, operator and viewers. While waiting for the camera to
+reconnect and send video, an operator sees offline presence. The gateway requires new operator input to resume motion.
+An explicit meeting end closes every socket and invalidates the tokens.
+
+A new room awaiting its first publication gets the same two-minute grace period. All rooms expire after 12 hours.
+Expiration runs every ten seconds. Logs use an independent random source label to correlate peer state, elapsed time
+and track events across a publication. The labels change on republication and carry no meeting credentials.

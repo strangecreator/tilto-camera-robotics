@@ -2,7 +2,7 @@ import { api, invite, meetingCode, negotiate, parseInvite } from '/shared/meetin
 
 const el = (id) => document.getElementById(id)
 const origin = location.origin
-let session, wake, noticeTimer
+let session, noticeTimer
 let links = {}
 
 function notify(message) {
@@ -19,13 +19,31 @@ function status(message, live = false) {
 }
 
 async function stayAwake() {
-  if (document.hidden || !session || !navigator.wakeLock || (wake && !wake.released)) return
+  const active = session
+  if (!active?.stream || document.hidden || !navigator.wakeLock || active.waking) return
+  if (active.wake && !active.wake.released) return
+
+  active.waking = true
   try {
-    wake = await navigator.wakeLock.request('screen')
-    if (!session) await wake.release()
+    const lock = await navigator.wakeLock.request('screen')
+    if (active === session) active.wake = lock
+    else await lock.release()
   } catch {
-    // The browser may reject the request during low power mode.
+    // Retry on focus or when the page becomes visible again.
+  } finally {
+    active.waking = false
   }
+}
+
+function closePeer(active) {
+  const peer = active.peer
+  if (!peer) return
+
+  active.peer = null
+  clearTimeout(peer.timeout)
+  peer.abort.abort()
+  peer.pc.onconnectionstatechange = null
+  peer.pc.close()
 }
 
 function end(message, closing = false) {
@@ -35,10 +53,10 @@ function end(message, closing = false) {
   links = {}
   active.abort.abort()
   clearTimeout(active.deadline)
-  active.pc?.close()
+  clearTimeout(active.retry)
+  closePeer(active)
   active.stream?.getTracks().forEach((track) => track.stop())
-  wake?.release().catch(() => {})
-  wake = null
+  active.wake?.release().catch(() => {})
 
   if (active.room) {
     fetch('/meetings/v1/' + active.room.id, {
@@ -54,7 +72,8 @@ function end(message, closing = false) {
   el('local').srcObject = null
   el('live').hidden = el('tools').hidden = true
   el('create').hidden = el('placeholder').hidden = false
-  el('start').disabled = false
+  el('start').hidden = false
+  el('cancel').hidden = true
   status('Meetings')
   notify(message)
 }
@@ -73,60 +92,142 @@ function observeVideo(track, active) {
     if (session === active && active.stream.getVideoTracks().includes(track))
       end('Camera access ended. Start a new meeting.')
   }
+  track.onmute = track.onunmute = () => {
+    if (active === session && active.stream.getVideoTracks().includes(track)) cameraStatus(active)
+  }
+}
+
+function cameraStatus(active) {
+  const connected = active.peer?.pc.connectionState === 'connected'
+  el('flip').disabled = !connected || active.flipping
+
+  if (!connected) return status('Reconnecting')
+  if (active.stream.getVideoTracks()[0]?.muted) return status('Camera paused')
+  status('Live', true)
+}
+
+function connected(active) {
+  clearTimeout(active.peer.timeout)
+  clearTimeout(active.deadline)
+  active.deadline = null
+  active.retries = 0
+
+  el('create').hidden = true
+  el('live').hidden = el('tools').hidden = false
+  document.body.classList.add('broadcast')
+  cameraStatus(active)
+  stayAwake()
+}
+
+function interrupted(active) {
+  cameraStatus(active)
+  if (active.deadline) return
+
+  // Keep the room and the original camera tracks for one minute per interruption.
+  active.deadline = setTimeout(() => {
+    if (session === active) end('Could not reconnect in one minute. Check the network and start a new meeting.')
+  }, 60000)
+}
+
+function retry(active, peer, error) {
+  if (session !== active || active.peer !== peer) return
+
+  // The relay can still be releasing the previous publisher (409).
+  if (error?.status && error.status < 500 && ![408, 409, 429].includes(error.status)) return end(error.message)
+
+  closePeer(active)
+  interrupted(active)
+  const delay = Math.min(500 * 2 ** active.retries++, 4000)
+  active.retry = setTimeout(() => publish(active), delay)
+}
+
+async function publish(active) {
+  if (active !== session || active.peer || active.flipping) return
+  if (active.stream.getVideoTracks()[0]?.readyState !== 'live') return end('Camera access ended. Start a new meeting.')
+
+  let pc
+  try {
+    pc = new RTCPeerConnection()
+  } catch {
+    return end('The browser could not open a video connection. Reload this page and try again.')
+  }
+
+  const peer = { pc, abort: new AbortController() }
+  active.peer = peer
+  peer.timeout = setTimeout(() => retry(active, peer), 16000)
+
+  pc.onconnectionstatechange = () => {
+    if (active !== session || active.peer !== peer) return
+    if (pc.connectionState === 'connected') return connected(active)
+    if (pc.connectionState === 'failed' || pc.connectionState === 'closed') return retry(active, peer)
+
+    // Give WebRTC time to recover a brief network handoff on its own.
+    if (pc.connectionState === 'disconnected') {
+      interrupted(active)
+      clearTimeout(peer.timeout)
+      peer.timeout = setTimeout(() => retry(active, peer), 6000)
+    }
+  }
+
+  try {
+    const rate = active.height === 1080 ? 5000000 : active.height === 720 ? 3000000 : 1400000
+    await negotiate(pc, active.room, peer.abort.signal, active.stream, rate)
+  } catch (error) {
+    retry(active, peer, error)
+  }
 }
 
 async function start() {
   if (session) return
   if (!navigator.mediaDevices?.getUserMedia) return notify('Open this page over HTTPS to share the camera.')
-  const active = { abort: new AbortController(), lens: el('lens').value, height: Number(el('quality').value) }
+
+  const active = {
+    abort: new AbortController(),
+    lens: el('lens').value,
+    height: Number(el('quality').value),
+    retries: 0,
+    flipping: false
+  }
   session = active
-  el('start').disabled = true
+  el('start').hidden = true
+  el('cancel').hidden = false
   status('Opening camera')
+
   try {
     const stream = await navigator.mediaDevices.getUserMedia({
       video: constraints(active.lens, active.height),
       audio: el('mic').checked
     })
     if (active !== session) return stream.getTracks().forEach((track) => track.stop())
+
     active.stream = stream
     observeVideo(stream.getVideoTracks()[0], active)
+    stayAwake()
+
     el('local').srcObject = stream
     el('placeholder').hidden = true
     el('mute').hidden = !stream.getAudioTracks().length
     el('mute').textContent = 'Mute mic'
     status('Connecting')
     active.deadline = setTimeout(() => {
-      if (session === active) end('Media timed out. Check the server address and UDP access.')
+      if (session === active) end('Connection timed out. Check the network and try again.')
     }, 23000)
 
     const signal = active.abort.signal
     const room = await api('/meetings/v1', 'POST', {}, el('key').value.trim(), signal)
     if (active !== session) return
+
     room.origin = origin
     active.room = room
-    const pc = (active.pc = new RTCPeerConnection())
-
-    pc.onconnectionstatechange = () => {
-      if (session !== active) return
-      if (pc.connectionState === 'failed') return end('Camera disconnected. Start a new meeting.')
-      if (pc.connectionState === 'disconnected') status('Reconnecting')
-      if (pc.connectionState !== 'connected') return
-
-      clearTimeout(active.deadline)
-      status('Live', true)
-      links = {
-        link: invite(room, origin),
-        code: meetingCode(room),
-        watch: invite(room, origin, false),
-        device: `${origin}/meetings/${room.id}#device=${room.deviceToken}`
-      }
-      el('create').hidden = true
-      el('room').textContent = room.id
-      el('live').hidden = el('tools').hidden = false
-      document.body.classList.add('broadcast')
-      stayAwake()
+    el('room').textContent = room.id
+    links = {
+      link: invite(room, origin),
+      code: meetingCode(room),
+      watch: invite(room, origin, false),
+      device: `${origin}/meetings/${room.id}#device=${room.deviceToken}`
     }
-    await negotiate(pc, room, signal, stream, active.height === 1080 ? 5000000 : active.height === 720 ? 3000000 : 1400000)
+
+    await publish(active)
   } catch (error) {
     if (session !== active) return
     if (error.status === 401 || error.status === 403) el('access').open = true
@@ -140,19 +241,21 @@ async function start() {
 
 el('flip').onclick = async () => {
   const active = session
-  if (!active) return
+  const peer = active?.peer
+  if (peer?.pc.connectionState !== 'connected' || active.flipping) return
+
+  active.flipping = true
   el('flip').disabled = true
   const old = active.stream.getVideoTracks()[0]
-  const sender = active.pc.getSenders().find((s) => s.track === old)
+  const sender = peer.pc.getSenders().find((s) => s.track === old)
   const target = active.lens === 'environment' ? 'user' : 'environment'
   let replacement
   try {
     // Mobile browsers often permit only one camera at a time.
+    old.onended = old.onmute = old.onunmute = null
     old.stop()
     const stream = await navigator.mediaDevices.getUserMedia({ video: constraints(target, active.height) })
     replacement = stream.getVideoTracks()[0]
-    if (active !== session) return replacement.stop()
-    await sender.replaceTrack(replacement)
     if (active !== session) return replacement.stop()
 
     active.stream.removeTrack(old)
@@ -160,11 +263,21 @@ el('flip').onclick = async () => {
     observeVideo(replacement, active)
     active.lens = el('lens').value = target
     el('local').srcObject = active.stream
+
+    // A handoff during the permission prompt can retire the original sender.
+    if (active.peer === peer) await sender.replaceTrack(replacement).catch(() => retry(active, peer))
   } catch {
     replacement?.stop()
     if (active === session) end('Camera switch failed. Choose a lens and start again.')
   } finally {
-    el('flip').disabled = false
+    active.flipping = false
+    if (active === session) {
+      cameraStatus(active)
+      if (!active.peer) {
+        clearTimeout(active.retry)
+        publish(active)
+      }
+    }
   }
 }
 
@@ -189,8 +302,10 @@ for (const button of document.querySelectorAll('[data-copy]')) {
 }
 
 el('start').onclick = start
+el('cancel').onclick = () => end('Cancelled')
 el('end').onclick = () => end('Meeting ended')
 document.addEventListener('visibilitychange', stayAwake)
+window.addEventListener('focus', stayAwake)
 window.addEventListener('pagehide', () => end('', true))
 window.addEventListener('pageshow', (event) => {
   if (event.persisted) location.reload()

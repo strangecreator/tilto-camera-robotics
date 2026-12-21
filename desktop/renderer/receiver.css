@@ -40,8 +40,7 @@ header,
 .tag,
 .choice,
 .angles,
-summary,
-dl div {
+summary {
   display: flex;
   align-items: center;
 }
@@ -52,13 +51,10 @@ header {
   gap: 12px;
   border-bottom: 1px solid var(--line);
 }
-.brand {
-  margin: 0 auto 0 -5px;
-}
-.brand img {
-  display: block;
-  width: 150px;
-  height: auto;
+#returnHome {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 #settings {
   padding: 7px;
@@ -96,9 +92,6 @@ h2,
 }
 .row + .row,
 .row + .banks,
-.banks + .row,
-.row + details,
-summary + .row,
 .row + #filters,
 #joints {
   margin-top: 11px;
@@ -272,14 +265,6 @@ p {
 .choice button:disabled[aria-pressed='true'] {
   color: var(--mint);
 }
-#path,
-#response {
-  width: 60%;
-}
-#path button,
-#response button {
-  flex: 1;
-}
 .banks {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -386,11 +371,6 @@ details[open] > summary::after {
   transform: rotate(225deg);
   margin: 4px 5px 0 0;
 }
-#turn {
-  padding-top: 2px;
-  color: var(--dim);
-  font-size: 13px;
-}
 .joint {
   display: grid;
   align-items: center;
@@ -414,20 +394,6 @@ details[open] > summary::after {
 .joint:nth-child(n + 5) {
   --tone: #e6be82;
 }
-dl {
-  margin: 10px 0 0;
-}
-dl div {
-  justify-content: space-between;
-  padding: 5px 0;
-}
-dt {
-  font: 13px var(--mono);
-  color: var(--mint);
-}
-dd {
-  margin: 0;
-}
 #preferences label {
   display: block;
   color: var(--dim);
@@ -439,7 +405,26 @@ dd {
 }
 #preferences input[type='range'] {
   max-width: 45%;
-  background: #41534e;
+}
+#preferences label:first-child {
+  margin-top: 0;
+}
+.form-actions {
+  margin-top: 22px;
+}
+#error:empty {
+  display: none;
+}
+#updateStatus {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+#check {
+  margin-left: auto;
+}
+#updates {
+  border-bottom: 0;
+  padding-top: 22px;
 }
 dialog {
   background: var(--panel);
@@ -667,16 +652,12 @@ h1 {
   header {
     height: 52px;
   }
-  .brand img {
-    width: 132px;
-  }
   section,
   .section {
     padding-block: 12px;
   }
   .row + .row,
-  .row + .banks,
-  .banks + .row {
+  .row + .banks {
     margin-top: 8px;
   }
 }

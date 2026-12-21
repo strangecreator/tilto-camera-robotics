@@ -1,7 +1,9 @@
 import { join } from 'node:path'
-import { cp, mkdir, rm, stat } from 'node:fs/promises'
+import { cp, mkdir, rm, stat, writeFile } from 'node:fs/promises'
 
 import { createPackage } from '@electron/asar'
+
+import { serverAddress } from '../../shared/meeting.js'
 
 const staging = join('generated', 'assets')
 const files = { receiver: 'renderer', shared: '../shared' }
@@ -16,5 +18,13 @@ for (const [area, directory] of Object.entries(files)) {
   })
 }
 
+// Ship editable defaults with this signed release. Never infer an update source from an invitation.
+const deployment = {}
+const { TILTO_MEETING_SERVER: server, TILTO_UPDATE_DIRECTORY: feed } = process.env
+
+if (server) deployment.server = serverAddress(server)
+if (feed) deployment.feed = serverAddress(feed, true)
+
+await writeFile(join(staging, 'receiver', 'deployment.json'), JSON.stringify(deployment, null, 2) + '\n')
 await stat(join(staging, 'receiver', 'index.html'))
 await createPackage(staging, join('generated', 'receiver.asar'))

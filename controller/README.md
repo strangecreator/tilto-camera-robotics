@@ -96,9 +96,10 @@ The operator sends an input every 50 ms including periods at rest. Each input ec
 ```
 
 - `KeyW` and `KeyS` travel along the camera view. Either shift key changes these to lift. `KeyA` and `KeyD` slide. `ArrowLeft` and `ArrowRight` roll. The on-screen buttons can also send `PanLeft`, `PanRight`, `TiltUp` and `TiltDown`.
-- Mouse deltas accumulate in pixels between packets after local zoom and sensitivity scaling. `look` selects pointer capture. `speed` spans 0.1 to 1.5. `smooth` enables the integrated input response. `path` selects `best` or `straight`.
-- A one-shot command uses empty keys and zero deltas. Send one of `acquire`, `release`, `stop`, `hold`, `reset`, `mark`, `glide` or `turn` in `action`. For an extended rotation use the best path and include `turn` as signed degrees, positive to the right. A slider uses `joint: [zeroBasedIndex, targetDegrees]` with an empty action.
-- Hold cancels the current move and retains control. Stop also relinquishes control. A turn follows the entire requested signed arc. Reset and glide choose the nearest equivalent J6 angle. The planner checks the Variant E clearance geometry throughout each movement.
+- Mouse deltas accumulate in pixels between packets after local zoom and sensitivity scaling. `look` selects pointer capture. Set `speed` from 0.1 to 1.0. The gateway clamps legacy speeds up to 1.5 at 1.0 and always uses smooth response and best-effort planning.
+- A one-shot command uses empty keys and zero deltas. Send `acquire`, `release`, `stop`, `hold` or `reset` in `action`. A slider uses `joint: [zeroBasedIndex, targetDegrees]` with an empty action.
+- Hold cancels the current move and retains control. Stop also relinquishes control. Return to start (`reset`) uses the calibrated meeting pose and selects the nearest equivalent J6 angle within travel. The planner checks the complete return path before starting and checks each step as the arm moves.
+- The protocol still accepts legacy `mark`, `glide` and `turn` commands. Glide chooses the nearest equivalent J6 angle for a stored pose. Turn follows the requested signed arc in degrees, positive to the right.
 - The gateway rejects replayed sequence numbers and ignores ticks older than 500 ms. Stop takes priority. Expired input, peer loss or disconnect cancels motion and requires explicit reacquisition. Local station feedback also expires after 400 ms. Acquire, stop and release remain separate operations across reconnects.
 
 ## Geometry
