@@ -29,10 +29,10 @@ fi
 
 release=$(mktemp -d "$base/releases/build-XXXXXXXX")
 chmod 755 "$release"
-install -m 755 tilto-relay "$release/"
+install -m 755 tilto-relay archive-logs.sh "$release/"
 cp -r site shared "$release/"
 chmod -R u=rwX,go=rX "$release/site" "$release/shared"
-install -m 644 tilto.service /etc/systemd/system/
+install -m 644 tilto.service tilto-archive.service tilto-archive.timer /etc/systemd/system/
 ln -sfn "$release" "$base/next"
 old=$(readlink "$base/current" || true)
 mv -Tf "$base/next" "$base/current"
@@ -42,6 +42,8 @@ systemctl enable tilto.service
 systemctl restart tilto.service
 for i in {1..15}; do
     if curl -fsS --max-time 2 http://127.0.0.1:8080/healthz 2>/dev/null && systemctl is-active --quiet tilto; then
+        systemctl enable --now tilto-archive.timer
+        systemctl start tilto-archive.service
         echo "Active release $release"
         exit 0
     fi

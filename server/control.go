@@ -13,6 +13,7 @@ import (
 )
 
 type client struct {
+	room, role string
 	out        chan message
 	ended      chan struct{}
 	stop       context.CancelFunc
@@ -25,12 +26,16 @@ type message struct {
 	generation uint64
 }
 
+func (c *client) event(name string) {
+	log.Printf("Control room=%s role=%s event=%s", c.room, c.role, name)
+}
+
 // Disconnect a stalled peer instead of replaying old motion commands.
 func (c *client) send(b []byte) {
 	select {
 	case c.out <- message{b, time.Now().Add(300 * time.Millisecond), c.generation.Load()}:
 	default:
-		log.Print("Control transport closed: peer queue full")
+		c.event("queue_full")
 		c.stop()
 	}
 }
@@ -59,7 +64,7 @@ func (c *client) ping(ctx context.Context, conn *websocket.Conn) {
 			cancel()
 			if err != nil {
 				if ctx.Err() == nil {
-					log.Print("Control transport closed: no ping reply")
+					c.event("no_ping_reply")
 				}
 				return
 			}
@@ -89,13 +94,13 @@ func (c *client) write(ctx context.Context, conn *websocket.Conn) {
 				continue
 			}
 			if time.Now().After(msg.deadline) {
-				log.Print("Control transport closed: frame expired")
+				c.event("expired")
 				return
 			}
 			send, cancel := context.WithDeadline(ctx, msg.deadline)
 			err := conn.Write(send, websocket.MessageText, msg.data)
 			if send.Err() == context.DeadlineExceeded {
-				log.Print("Control transport closed: write deadline")
+				c.event("write_deadline")
 			}
 			cancel()
 			if err != nil {
@@ -189,7 +194,7 @@ func (s *relay) control(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	c := &client{out: make(chan message, 12), ended: make(chan struct{}), stop: cancel}
+	c := &client{room: m.trace, role: r.PathValue("role"), out: make(chan message, 12), ended: make(chan struct{}), stop: cancel}
 	m.mu.Lock()
 	if m.closed || *slot != nil {
 		m.mu.Unlock()
@@ -203,6 +208,8 @@ func (s *relay) control(w http.ResponseWriter, r *http.Request) {
 	}
 	m.mu.Unlock()
 
+	c.event("open")
+	defer c.event("close")
 	defer func() {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -225,7 +232,7 @@ func (s *relay) control(w http.ResponseWriter, r *http.Request) {
 		}
 
 		if data = controlFrame(data); kind != websocket.MessageText || !limit.Allow() || data == nil {
-			log.Print("Control transport closed: invalid frame or rate")
+			c.event("invalid_input")
 			conn.Close(websocket.StatusPolicyViolation, "Invalid control frame or rate")
 			return
 		}

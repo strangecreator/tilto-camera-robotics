@@ -81,3 +81,8 @@ The default install allows four rooms and four viewers per room. Measure sustain
 
 Place signed receiver releases in `/opt/tilto/updates/`, archive first and manifest last. The [desktop guide](../desktop/README.md)
 describes the signing process. The private signing key stays on the release workstation. The app verifies the feed using its bundled public key.
+
+## Diagnostic archive
+
+Installation starts the hourly `tilto-archive.timer` and runs it once to preserve existing service logs.
+See [meeting diagnostics](../docs/diagnostics.md) for retention, local exports and the timeline command.

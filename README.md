@@ -36,6 +36,12 @@ It follows sustained pans and returns toward center on low-detail frames. It doe
 To compare settings on the actual device, frame a textured stationary background and compare short movements with each setting.
 For a first camera test the phone alone is enough. Perform motion checks with a simulator before supervised hardware operation.
 
+### Interrupted video
+
+A 650 ms gap pauses motion. Sparse frames remain visible under one steady notice.
+Three consecutive frames with gaps under 350 ms restore **Live**. If control was active, select **Acquire** to resume.
+The [diagnostic guide](docs/diagnostics.md) explains how to compare the phone, relay and receiver timelines.
+
 ### Operator controls
 
 | Input | Effect |

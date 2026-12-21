@@ -27,6 +27,8 @@ type credentials struct {
 
 type room struct {
 	keys                credentials
+	trace               string
+	reports             map[string]*rate.Limiter
 	mu                  sync.Mutex
 	closed, mediaPaused bool
 	created, idleSince  time.Time
@@ -128,7 +130,14 @@ func (s *relay) create(w http.ResponseWriter, r *http.Request) {
 
 	keys := credentials{ID: token(9), Publish: token(32), View: token(32), Device: token(32), Operator: token(32)}
 	now := time.Now()
-	m := &room{keys: keys, created: now, idleSince: now, viewers: make(map[*webrtc.PeerConnection]bool)}
+	m := &room{
+		keys: keys, trace: token(8), created: now, idleSince: now,
+		viewers: make(map[*webrtc.PeerConnection]bool),
+		reports: map[string]*rate.Limiter{
+			"publish":   rate.NewLimiter(2, 8),
+			"subscribe": rate.NewLimiter(rate.Limit(2*s.cfg.maxViews), 8*s.cfg.maxViews),
+		},
+	}
 
 	s.mu.Lock()
 	if len(s.rooms) >= s.cfg.maxRooms {

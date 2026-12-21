@@ -5,10 +5,12 @@ import { subscription } from './subscription.js'
 import { defaults, settings, save, preferences, updateDirectory } from './preferences.js'
 
 import { parseInvite } from '/shared/meeting.js'
+import { diagnostics as startDiagnostics, downloadDiagnostics } from '/shared/diagnostics.js'
 
 const video = el('video')
 const stage = el('stage')
 const desktop = window.tiltoDesktop
+let diagnostics
 let call,
   checking,
   installing = false
@@ -24,6 +26,7 @@ function connection(text, kind = '') {
 }
 
 function standby(title, hint) {
+  el('videoNotice').hidden = true
   el('emptyTitle').textContent = title
   el('emptyHint').textContent = hint
   stage.classList.remove('streaming')
@@ -32,21 +35,23 @@ function standby(title, hint) {
 
 const output = videoOutput(video, el('frame'), stage, settings, (now, size, fps, zoom, locked) => {
   if (!call?.frame(now)) return
-  if (!el('idle').hidden) {
-    el('idle').hidden = true
-    stage.classList.add('streaming')
-    connection('Live', 'live')
-    arm.draw()
-  }
   el('resolution').textContent = [size, fps ? fps + ' fps' : '', zoom.toFixed(2) + '×'].filter(Boolean).join('  ·  ')
   el('tracking').textContent = locked ? 'Tracking' : 'Low detail'
 })
 
-const arm = controls(settings, output, () => !!call?.fresh(), message)
+const arm = controls(
+  settings,
+  output,
+  () => !!call?.fresh(),
+  message,
+  (name, data) => diagnostics?.event(name, data)
+)
 
 function leave(reason = '') {
   if (!call) return
   call.close()
+  void diagnostics.close()
+  diagnostics = null
   call = null
   el('inCall').hidden = true
   el('joinForm').hidden = false
@@ -67,6 +72,7 @@ async function play(stream) {
     await video.play()
   } catch {
     if (video.srcObject !== stream) return
+    diagnostics?.event('error', { reason: 201 })
     video.muted = true
     audio()
     await video.play().catch(() => {
@@ -88,29 +94,50 @@ function subscribe(room) {
   audio()
 
   el('audio').disabled = true
-  call = subscription(room, {
-    play,
-    start: output.start,
-    live() {
-      el('audio').disabled = false
-      arm.connect(room)
+  diagnostics = startDiagnostics('subscribe', () => ({
+    steady: Number(settings.steady === 'steady'),
+    active: Number(stage.classList.contains('active')),
+    paused: Number(video.paused)
+  }))
+  diagnostics.attach(room)
+  call = subscription(
+    room,
+    {
+      play,
+      start: output.start,
+      picture() {
+        el('idle').hidden = true
+        stage.classList.add('streaming')
+        el('audio').disabled = false
+        arm.connect(room)
+      },
+      live() {
+        el('videoNotice').hidden = true
+        connection('Live', 'live')
+        arm.draw()
+      },
+      end: leave,
+      wait(state, hint) {
+        arm.stop()
+        connection(state, 'busy')
+        if (state === 'Paused') {
+          el('videoHint').textContent = hint
+          el('videoNotice').hidden = false
+        } else {
+          standby('Reconnecting…', hint)
+        }
+      },
+      detach() {
+        arm.disconnect()
+        output.stop()
+        el('audio').disabled = true
+        video.srcObject = null
+        el('resolution').textContent = ''
+        el('tracking').textContent = 'Waiting for video'
+      }
     },
-    end: leave,
-    wait(state, hint) {
-      if (el('connection').textContent === state) return
-      arm.stop()
-      connection(state, 'busy')
-      standby(state === 'Paused' ? 'Video interrupted' : 'Reconnecting…', hint)
-    },
-    detach() {
-      arm.disconnect()
-      output.stop()
-      el('audio').disabled = true
-      video.srcObject = null
-      el('resolution').textContent = ''
-      el('tracking').textContent = 'Waiting for video'
-    }
-  })
+    diagnostics
+  )
 }
 
 el('joinForm').onsubmit = (event) => {
@@ -126,6 +153,7 @@ el('leave').onclick = () => leave()
 window.addEventListener('pagehide', () => leave())
 el('audio').onclick = () => {
   video.muted = !video.muted
+  diagnostics?.event(video.muted ? 'mute' : 'unmute', { reason: 2 })
   audio()
   if (video.srcObject) play(video.srcObject)
 }
@@ -199,6 +227,17 @@ async function check() {
     if (serial === checking) el('updateStatus').textContent = error.message
   } finally {
     if (serial === checking) el('check').disabled = !updateDirectory()
+  }
+}
+
+el('export').onclick = async () => {
+  const hint = el('exportStatus')
+  hint.textContent = ''
+  try {
+    const count = await downloadDiagnostics()
+    if (!count) hint.textContent = 'No sessions recorded yet.'
+  } catch {
+    hint.textContent = 'Could not export the local log.'
   }
 }
 

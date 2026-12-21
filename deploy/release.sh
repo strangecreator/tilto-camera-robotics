@@ -9,7 +9,7 @@ stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 
 (cd server && CGO_ENABLED=0 GOOS=linux GOARCH="${TILTO_ARCH:-amd64}" go build -trimpath -ldflags="-s -w" -o "$stage/tilto-relay" .)
-cp deploy/{install.sh,https.sh,tilto.service} "$stage/"
+cp deploy/{install.sh,https.sh,archive-logs.sh,tilto.service,tilto-archive.service,tilto-archive.timer} "$stage/"
 cp -r site shared "$stage/"
 tar_flags=()
 if [[ "$(uname -s)" == Darwin ]]; then

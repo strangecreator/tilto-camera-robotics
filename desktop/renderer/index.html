@@ -17,6 +17,10 @@
         <h1 id="emptyTitle">Waiting for a camera</h1>
         <p id="emptyHint">Start a meeting on the phone and paste its link in the panel.</p>
       </div>
+      <div id="videoNotice" role="status" hidden>
+        <strong>Motion paused</strong>
+        <span id="videoHint"></span>
+      </div>
       <div id="hud" aria-hidden="true">
         <div class="top left" id="resolution"></div>
         <div class="top right" id="location"></div>
@@ -162,6 +166,14 @@
             <p id="updateStatus" role="status"></p>
             <button id="check" type="button">Check for updates</button>
           </div>
+        </section>
+        <section>
+          <div class="row">
+            <h2>Diagnostics</h2>
+            <button type="button" id="export">Save log</button>
+          </div>
+          <p>Frame rates, connection events and errors are logged locally and on the meeting server.</p>
+          <p id="exportStatus" role="status"></p>
         </section>
       </div>
     </aside>

@@ -180,10 +180,13 @@ func (s *relay) routes() http.Handler {
 	mux.HandleFunc("POST /meetings/v1", s.create)
 	mux.HandleFunc("DELETE /meetings/v1/{id}", s.end)
 	mux.HandleFunc("POST /stream/v1/{id}/{role}", s.negotiate)
+	const diagnostics = "POST /stream/v1/{id}/{role}/diagnostics"
+	mux.HandleFunc(diagnostics, s.diagnostics)
 	mux.HandleFunc("GET /control/v1/{id}/{role}", s.control)
 
 	// Browser and desktop origins use the same check, including WebSocket upgrades.
 	handshakes := rate.NewLimiter(30, 60)
+	reports := rate.NewLimiter(30, 90)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
@@ -209,7 +212,11 @@ func (s *relay) routes() http.Handler {
 		}
 
 		if r.Method != "GET" || strings.HasPrefix(r.URL.Path, "/control/") {
-			if !handshakes.Allow() {
+			limiter := handshakes
+			if _, pattern := mux.Handler(r); pattern == diagnostics {
+				limiter = reports
+			}
+			if !limiter.Allow() {
 				fail(w, 429, "Too many requests")
 				return
 			}

@@ -88,10 +88,55 @@ async function startPhone(page, server) {
   return { link: await copy('link'), device: await copy('device') }
 }
 
+async function checkSparseVideo(page) {
+  await page.waitForFunction(() => window.sparseFrames.length >= 3)
+  const frames = await page.evaluate(() => {
+    window.sparse = false
+    return window.sparseFrames
+  })
+
+  for (const frame of frames) {
+    assert.equal(frame.live, false)
+    assert.equal(frame.drive, false)
+    assert.equal(frame.idle, false)
+    assert.equal(frame.samePeer, true)
+  }
+  assert(frames.slice(1).every(frame => frame.warned))
+  assert.match(await page.locator('#videoHint').textContent(), /phone.*preview/)
+}
+
 async function exercise(page, invite, phone) {
   page.setDefaultTimeout(10000)
   await page.waitForLoadState('load')
   await page.evaluate(() => {
+    // Keep WebRTC connected but present just one frame per second, including on initial join.
+    const video = document.querySelector('#video')
+    const request = video.requestVideoFrameCallback.bind(video)
+    window.sparse = true
+    window.sparseFrames = []
+    let last = -Infinity, firstPeer
+
+    video.requestVideoFrameCallback = callback => {
+      function present(now, metadata) {
+        if (window.sparse && now - last < 1000) return request(present)
+        last = now
+        firstPeer ??= window.activePeer
+        callback(now, metadata)
+
+        if (window.sparse && window.activePeer.connectionState === 'connected') {
+          window.sparseFrames.push({
+            live: document.querySelector('#connection').textContent === 'Live',
+            drive: !document.querySelector('#returnHome').disabled || !document.querySelector('#torque').disabled,
+            idle: !document.querySelector('#idle').hidden,
+            warned: !document.querySelector('#videoNotice').hidden,
+            samePeer: firstPeer === window.activePeer
+          })
+        }
+      }
+
+      return request(present)
+    }
+
     window.sent = []
     const send = WebSocket.prototype.send
 
@@ -115,8 +160,10 @@ async function exercise(page, invite, phone) {
   await checkBrand(page)
   await page.locator('#link').fill(invite)
   await page.locator('#join').click()
+  await checkSparseVideo(page)
   await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Live')
   await page.waitForFunction(() => document.querySelector('#device').textContent === 'Simulated')
+  assert.equal(await page.locator('#videoNotice').isVisible(), false)
 
   await page.waitForFunction(async () => {
     const stats = await window.activePeer.getStats()
@@ -156,6 +203,19 @@ async function exercise(page, invite, phone) {
   await page.locator('#audio').click()
   await page.locator('#enable').click()
   await page.waitForSelector('#returnHome:enabled')
+
+  // Rate drops during active control must stop motion once and require a new acquisition.
+  await page.evaluate(() => {
+    window.sparseFrames = []
+    window.sparse = true
+  })
+  await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Paused')
+  await checkSparseVideo(page)
+  await restored()
+  assert.equal(await page.locator('#videoNotice').isVisible(), false)
+  await page.locator('#enable').click()
+  await page.waitForSelector('#returnHome:enabled')
+
   await page.evaluate(() => {
     window.activePeer.close()
     window.activePeer.dispatchEvent(new Event('connectionstatechange'))

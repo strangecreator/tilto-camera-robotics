@@ -45,7 +45,7 @@ Same-origin HTTPS and the desktop origin `tilto://app` are accepted by default. 
 Clients such as a board without a browser Origin header authenticate with a capability token. Origin checks supplement these credentials.
 
 The relay accepts one new room per second with a burst of 12. A separate global limiter allows 30 requests per second with a burst of 60
-for API writes and WebSocket upgrades. These defaults suit a pilot. Keep private keys, manifests under preparation and credentials outside
+for meeting changes, media offers and WebSocket upgrades. Diagnostics have a separate budget. Keep private keys, manifests under preparation and credentials outside
 all published folders. Publish only trusted files, with no symlinks to private directories.
 
 ## Endpoints
@@ -59,6 +59,8 @@ all published folders. Publish only trusted files, with no symlinks to private d
 | `DELETE /meetings/v1/{id}` | Publisher bearer | End meeting, close peers and invalidate credentials |
 | `POST /stream/v1/{id}/publish` | Publisher bearer | Submit the camera WebRTC offer |
 | `POST /stream/v1/{id}/subscribe` | Viewer bearer | Submit the receiver WebRTC offer |
+| `POST /stream/v1/{id}/publish/diagnostics` | Publisher bearer | Report camera capture and transmission events |
+| `POST /stream/v1/{id}/subscribe/diagnostics` | Viewer bearer | Report reception, decoding and display events |
 | `GET /control/v1/{id}/device` | Device token | WebSocket upgrade for the controller gateway |
 | `GET /control/v1/{id}/operator` | Operator token | WebSocket upgrade for the desktop operator |
 
@@ -113,5 +115,20 @@ reconnect and send video, an operator sees offline presence. The gateway require
 An explicit meeting end closes every socket and invalidates the tokens.
 
 A new room awaiting its first publication gets the same two-minute grace period. All rooms expire after 12 hours.
-Expiration runs every ten seconds. Logs use an independent random source label to correlate peer state, elapsed time
-and track events across a publication. The labels change on republication and carry no meeting credentials.
+Expiration runs every ten seconds.
+
+## Diagnostics
+
+Run `journalctl -u tilto --since "10 minutes ago" -o cat` on a systemd deployment. Group `Media`, `Control` and `Diagnostics` lines
+by their random `room` label. This label lasts through reconnects. A fresh publication gets a new `source` label.
+The standard deployment also [archives service diagnostics](../docs/diagnostics.md) hourly.
+
+Every five seconds and at track end the relay reports video packets, RTP markers, payload bytes, write errors and milliseconds since the last marker.
+Zero counts during a blocked read indicate silence. Compare marker counts with client capture, encoding, decoding and rendering counters.
+The relay counts packet boundaries and cannot assess picture content.
+
+The client sends JSON with a random 12-digit hexadecimal `client`, a three-part numeric `version` and 1–15 `events` per request, up to 16 KiB.
+Each event carries Unix milliseconds in `time`, a positive `seq`, an allowed `event` name and optional integer measurements from `diagnostics.go`.
+Group retries by client and sequence. The relay writes only validated data, excluding raw requests, media, invites and motor commands.
+Successful reports return HTTP 200. Limits are 30 reports/s globally (burst 90), 2/s per room for the publisher (burst 8) and a shared
+viewer budget of 2/s per configured viewer slot (burst 8 per slot).

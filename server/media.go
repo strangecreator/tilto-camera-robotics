@@ -66,6 +66,13 @@ func (s *relay) peer(source *publication) (*webrtc.PeerConnection, error) {
 	return api.NewPeerConnection(webrtc.Configuration{})
 }
 
+func mediaRole(publish bool) string {
+	if publish {
+		return "publisher"
+	}
+	return "viewer"
+}
+
 func (m *room) forward(p *publication, remote *webrtc.TrackRemote) {
 	m.mu.Lock()
 	if m.source != p {
@@ -91,7 +98,13 @@ func (m *room) forward(p *publication, remote *webrtc.TrackRemote) {
 		return
 	}
 
-	log.Printf("Media source=%s track=%s event=start", p.trace, remote.Kind())
+	var traffic videoTraffic
+	video := remote.Kind() == webrtc.RTPCodecTypeVideo
+	log.Printf("Media room=%s source=%s track=%s event=start", m.trace, p.trace, remote.Kind())
+	if video {
+		finish := traffic.monitor(m.trace, p.trace, 5*time.Second)
+		defer finish()
+	}
 	for {
 		packet, _, err := remote.ReadRTP()
 		if err != nil {
@@ -99,14 +112,17 @@ func (m *room) forward(p *publication, remote *webrtc.TrackRemote) {
 			if errors.Is(err, io.EOF) {
 				reason = "eof"
 			}
-			log.Printf("Media source=%s track=%s event=end reason=%s state=%s", p.trace, remote.Kind(), reason, p.pc.ConnectionState())
+			log.Printf("Media room=%s source=%s track=%s event=end reason=%s state=%s", m.trace, p.trace, remote.Kind(), reason, p.pc.ConnectionState())
 			return
 		}
 		// Extension IDs are local to each leg. Pion writes fresh transport feedback.
 		packet.Extension = false
 		packet.Extensions = nil
 		packet.ExtensionProfile = 0
-		_ = local.WriteRTP(packet)
+		err = local.WriteRTP(packet)
+		if video {
+			traffic.add(len(packet.Payload), packet.Marker, err)
+		}
 	}
 }
 
@@ -163,17 +179,14 @@ func replaceable(state webrtc.PeerConnectionState) bool {
 }
 
 func (m *room) watch(pc *webrtc.PeerConnection, p *publication, publish bool) {
-	role := "viewer"
-	if publish {
-		role = "publisher"
-	}
+	role := mediaRole(publish)
 	started := time.Now()
 
 	// The deadline belongs to the initial handshake only. A peer can be
 	// reconnecting when this callback runs, long after the handshake finished.
 	deadline := time.AfterFunc(25*time.Second, func() {
 		if unfinishedOffer(pc.ConnectionState()) {
-			log.Printf("Media source=%s role=%s event=handshake_timeout", p.trace, role)
+			log.Printf("Media room=%s source=%s role=%s event=handshake_timeout", m.trace, p.trace, role)
 			m.detach(pc)
 		}
 	})
@@ -181,7 +194,7 @@ func (m *room) watch(pc *webrtc.PeerConnection, p *publication, publish bool) {
 		if !unfinishedOffer(state) {
 			deadline.Stop()
 		}
-		log.Printf("Media source=%s role=%s state=%s elapsed=%s", p.trace, role, state, time.Since(started).Round(time.Millisecond))
+		log.Printf("Media room=%s source=%s role=%s state=%s elapsed=%s", m.trace, p.trace, role, state, time.Since(started).Round(time.Millisecond))
 		switch state {
 		case webrtc.PeerConnectionStateConnected, webrtc.PeerConnectionStateDisconnected:
 			if publish {
@@ -213,7 +226,7 @@ func (s *relay) reserve(m *room, publish, hasAudio bool) (*webrtc.PeerConnection
 		if !replaceable(p.pc.ConnectionState()) {
 			return nil, errBusy
 		}
-		log.Printf("Media source=%s role=publisher event=replace state=%s", p.trace, p.pc.ConnectionState())
+		log.Printf("Media room=%s source=%s role=publisher event=replace state=%s", m.trace, p.trace, p.pc.ConnectionState())
 		// Only a valid publisher token reaches reserve. Clear under the lock so
 		// late callbacks from the old peer cannot remove the replacement.
 		closing := m.clearLocked()
@@ -313,11 +326,11 @@ func parseOffer(body io.Reader) (webrtc.SessionDescription, bool, error) {
 	return offer, audio == 1, nil
 }
 
-func (s *relay) negotiate(w http.ResponseWriter, r *http.Request) {
+func (s *relay) mediaRoom(w http.ResponseWriter, r *http.Request) *room {
 	m := s.lookup(r)
 	if m == nil {
 		fail(w, 404, "Meeting ended")
-		return
+		return nil
 	}
 
 	role := r.PathValue("role")
@@ -327,16 +340,29 @@ func (s *relay) negotiate(w http.ResponseWriter, r *http.Request) {
 		key = m.keys.Publish
 	} else if role != "subscribe" {
 		fail(w, 404, "Unknown role")
-		return
+		return nil
 	}
 	if !authorized(r, key) {
 		fail(w, 403, "Invalid media credential")
+		return nil
+	}
+	return m
+}
+
+func (s *relay) negotiate(w http.ResponseWriter, r *http.Request) {
+	m := s.mediaRoom(w, r)
+	if m == nil {
 		return
+	}
+	publish := r.PathValue("role") == "publish"
+	reject := func(status int, reason, message string) {
+		log.Printf("Media room=%s role=%s event=negotiation_failed status=%d reason=%s", m.trace, mediaRole(publish), status, reason)
+		fail(w, status, message)
 	}
 
 	offer, hasAudio, err := parseOffer(http.MaxBytesReader(w, r.Body, 64<<10))
 	if err != nil {
-		fail(w, 400, "Invalid camera offer")
+		reject(400, "invalid_offer", "Invalid camera offer")
 		return
 	}
 
@@ -344,16 +370,19 @@ func (s *relay) negotiate(w http.ResponseWriter, r *http.Request) {
 	switch err {
 	case nil:
 	case errFull:
-		fail(w, 429, err.Error())
+		reject(429, "viewer_limit", err.Error())
 		return
-	case errBusy, errMissing:
-		fail(w, 409, err.Error())
+	case errBusy:
+		reject(409, "publisher_busy", err.Error())
+		return
+	case errMissing:
+		reject(409, "waiting_for_camera", err.Error())
 		return
 	case errGone:
-		fail(w, 404, err.Error())
+		reject(404, "meeting_ended", err.Error())
 		return
 	default:
-		fail(w, 500, "Could not prepare session")
+		reject(500, "prepare_session", "Could not prepare session")
 		return
 	}
 
@@ -363,7 +392,13 @@ func (s *relay) negotiate(w http.ResponseWriter, r *http.Request) {
 	desc, err := answer(ctx, pc, offer)
 	if err != nil {
 		m.detach(pc)
-		fail(w, 400, "Offer negotiation failed. Use VP8 or H.264 video and Opus audio.")
+		reason := "answer_failed"
+		if errors.Is(err, context.DeadlineExceeded) {
+			reason = "answer_timeout"
+		} else if errors.Is(err, context.Canceled) {
+			reason = "client_cancelled"
+		}
+		reject(400, reason, "Offer negotiation failed. Use VP8 or H.264 video and Opus audio.")
 		return
 	}
 	jsonResponse(w, 200, desc)

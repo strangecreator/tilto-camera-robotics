@@ -26,7 +26,7 @@ export function confirmAction(title, text, label, action) {
   el('back').focus()
 }
 
-export function controls(settings, output, videoReady, showMessage) {
+export function controls(settings, output, videoReady, showMessage, log) {
   let socket,
     retry,
     last,
@@ -90,6 +90,7 @@ export function controls(settings, output, videoReady, showMessage) {
   }
 
   function stop() {
+    if (enabled || acquiring) log('control_stop', { active: Number(enabled), gap: performance.now() - received })
     if (enabled || acquiring || last?.active) send('stop')
     clearInput()
     enabled = acquiring = false
@@ -148,6 +149,7 @@ export function controls(settings, output, videoReady, showMessage) {
   function disconnect() {
     clearTimeout(retry)
     stop()
+    if (socket) log('control_close', { reason: 1 })
     socket?.close()
     socket = last = null
     paired = blocked = false
@@ -166,7 +168,9 @@ export function controls(settings, output, videoReady, showMessage) {
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
     const ws = (socket = new WebSocket(url))
     ws.onopen = () => {
-      if (socket === ws) ws.send(JSON.stringify({ type: 'auth', token: room.operatorToken }))
+      if (socket !== ws) return
+      log('control_open', { attempt })
+      ws.send(JSON.stringify({ type: 'auth', token: room.operatorToken }))
     }
     ws.onmessage = (event) => {
       if (socket !== ws) return
@@ -202,8 +206,12 @@ export function controls(settings, output, videoReady, showMessage) {
       if (!last.active && enabled) stop()
       draw()
     }
+    ws.onerror = () => {
+      if (ws === socket) log('control_error', { reason: 1 })
+    }
     ws.onclose = (event) => {
       if (ws !== socket) return
+      log('control_close', { code: event.code })
       socket = last = null
       paired = false
       blocked = true
@@ -229,6 +237,7 @@ export function controls(settings, output, videoReady, showMessage) {
     if (acquiring && performance.now() - lastAcquisition > 2500) stop()
     if ((enabled || acquiring) && !ready()) stop()
     if (last && !canSend()) {
+      log('control_error', { reason: 2, gap: performance.now() - received })
       last = null
       draw()
     }
@@ -304,8 +313,7 @@ export function controls(settings, output, videoReady, showMessage) {
 
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') return stop()
-    if (e.ctrlKey || e.metaKey || e.altKey || !focused() || e.target.matches('input:not([type=range]), textarea, select'))
-      return
+    if (e.ctrlKey || e.metaKey || e.altKey || !focused() || e.target.matches('input:not([type=range]), textarea, select')) return
     if (['Equal', 'Minus', 'NumpadAdd', 'NumpadSubtract'].includes(e.code)) {
       output.changeZoom(['Minus', 'NumpadSubtract'].includes(e.code) ? 1 / 1.08 : 1.08)
       return

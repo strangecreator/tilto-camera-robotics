@@ -511,6 +511,26 @@ h1 {
   font-size: 15px;
   max-width: 320px;
 }
+#videoNotice {
+  position: absolute;
+  top: calc(var(--pad) + 32px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(390px, 85%);
+  padding: 11px 16px;
+  border: 1px solid #f7ce8c54;
+  border-radius: 12px;
+  background: #0b1513e8;
+  text-align: center;
+  font-size: 13px;
+  line-height: 1.4;
+  pointer-events: none;
+}
+#videoNotice strong {
+  display: block;
+  margin-bottom: 3px;
+  color: #f7ce8c;
+}
 #hud {
   position: absolute;
   inset: 0;
