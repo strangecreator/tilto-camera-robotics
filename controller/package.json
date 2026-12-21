@@ -1,6 +1,6 @@
 {
   "name": "@tilto/arm-gateway",
-  "version": "0.1.0",
+  "version": "0.1.6",
   "private": true,
   "description": "Variant E WebSocket bridge for the Tilto USB station and a memory-only simulator",
   "engines": {

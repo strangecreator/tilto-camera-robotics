@@ -19,7 +19,8 @@ const integer = Number.isSafeInteger
 const failures = new Map([
   [1, 'script'], [2, 'promise'], [101, 'unavailable'], [102, 'permission'], [103, 'capture'], [104, 'room'],
   [105, 'timeout'], [106, 'recovery'], [107, 'peer'], [108, 'negotiation'], [109, 'flip'], [110, 'preview'],
-  [111, 'wake-lock'], [201, 'playback']
+  [111, 'wake-lock'], [112, 'camera-restart'], [113, 'microphone-permission'], [114, 'microphone-capture'],
+  [115, 'microphone-sender'], [201, 'playback']
 ])
 
 function json(value) {

@@ -78,8 +78,9 @@ WebRTC answer with candidates included. Both sides connect to the server. Each l
 It keeps no recording. The desktop applies stabilization after decoding.
 
 The first video packets select VP8 or H.264. The relay forwards that codec to each viewer and requests keyframes for new viewers.
-Audio uses Opus. A microphone offered at startup can stay muted until after viewers arrive. A camera started without audio needs a fresh
-offer to add the microphone. The relay omits the video orientation extension so the camera encodes the intended orientation in the pixels.
+Audio uses Opus. The phone reserves an audio sender even when it starts with the microphone off.
+**Unmute mic** and **Retry mic** attach the microphone to that sender, preserving the existing connection. The relay omits the
+video orientation extension so the camera encodes the intended orientation in the pixels.
 
 HTTP 409 means the camera is already publishing or the viewer is waiting for its first video packets. A viewer can retry with a short delay.
 Other failures include 401 for a missing creator key, 403 for denied access, 404 for an expired room, 429 for rate or viewer limits,

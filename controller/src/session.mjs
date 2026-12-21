@@ -3,6 +3,8 @@ import { randomInt } from 'node:crypto'
 import { home } from './solver.mjs'
 import { Planner, allowedKeys } from './planner.mjs'
 
+export { pairing } from './pairing.mjs'
+
 const actions = new Set(['', 'stop', 'hold', 'release', 'acquire', 'reset', 'mark', 'glide', 'turn'])
 const valid = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi
 const inputAge = 500
@@ -47,25 +49,6 @@ export function validate(data, limits) {
   // Older receivers can still send 1.5×, straight or direct. Validate their
   // wire format above, then apply one motion profile for every operator.
   return { tick, seq, keys, dx, dy, look, speed: Math.min(speed, 1), action, joint, turn }
-}
-
-export function pairing(link) {
-  let url
-  try {
-    url = new URL(link)
-  } catch {
-    throw Error('Expected the private device link from the meeting page')
-  }
-  const id = url.pathname.match(/^\/meetings\/([A-Za-z0-9_-]+)\/?$/)?.[1]
-  const token = url.hash.match(/^#device=([A-Za-z0-9_-]{43})$/)?.[1]
-  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-  const secure = url.protocol === 'https:'
-
-  if ((!secure && !(loopback && url.protocol === 'http:')) || url.username || url.password || url.search || !id || !token) {
-    throw Error('Use an HTTPS device link. Local tests also accept HTTP on loopback.')
-  }
-
-  return { address: (secure ? 'wss://' : 'ws://') + url.host + '/control/v1/' + id + '/device', token }
 }
 
 export class Simulation {

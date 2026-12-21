@@ -74,9 +74,34 @@ async function preferences(page, url) {
   await page.waitForSelector('#settings')
   assert.equal(await page.locator('#rate').textContent(), '1.0×')
   assert.equal(await page.locator('#speed').inputValue(), '1')
+  assert.equal(await page.locator('#link').getAttribute('placeholder'), 'Meeting code')
+  assert.match(await page.locator('#emptyHint').textContent(), /paste its code/)
+  assert.match(await page.locator('#look').getAttribute('title'), /pan and tilt.*Esc/)
+
+  await page.getByRole('button', { name: 'None', exact: true }).click()
+  assert.equal(await page.locator('#filters').isHidden(), true)
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tilto.receiver.v1')).steady), 'raw')
+  await page.getByRole('button', { name: 'Steady', exact: true }).click()
+  assert.equal(await page.locator('#filters').isVisible(), true)
+
   await page.locator('#settings').click()
   assert.equal(await page.locator('#options #check').count(), 0)
-  assert.equal(await page.locator('#updates #check').count(), 1)
+  assert.equal(await page.locator('#settingsBody > #updates:first-child #check').count(), 1)
+  assert.equal(await page.locator('#settingsBody #export').isVisible(), true)
+  assert.equal(await page.locator('#preferences > footer:last-child #save').evaluate(button => button.form.id), 'options')
+
+  const centers = await page.locator('#cameraView input').evaluateAll(inputs => inputs.map(input => {
+    const rect = input.getBoundingClientRect()
+    return rect.y + rect.height / 2
+  }))
+  assert.equal(centers.length, 4)
+  const pitch = centers[1] - centers[0]
+  assert(pitch >= 30 && centers.every((y, i) => Math.abs(y - centers[0] - i * pitch) < 1))
+
+  const footer = page.locator('.form-actions')
+  const before = await footer.boundingBox()
+  await page.locator('#settingsBody').evaluate(body => { body.scrollTop = body.scrollHeight })
+  assert.deepEqual(await footer.boundingBox(), before)
   await change(false)
 
   await page.locator('#instruments').uncheck()
@@ -92,6 +117,7 @@ async function preferences(page, url) {
   assert.equal(await page.locator('#feed').inputValue(), url + '/independent/')
   await page.locator('#cancel').click()
   await page.locator('#settings').click()
+  assert.equal(await page.locator('#settingsBody').evaluate(body => body.scrollTop), 0)
   assert.equal(await page.locator('#server').inputValue(), '')
   await change(false)
 

@@ -1,7 +1,8 @@
 # Tilto desktop receiver
 
 The desktop app receives a live camera and audio stream from the relay. The renderer stabilizes the picture locally.
-An operator invite can also connect to the arm gateway. A meeting link can connect directly, without configuring a default address.
+Enter the phone’s **Meeting code** to join and connect to a paired arm. Check that the **Meeting server** in Settings
+matches the address of the phone website. Older meeting links supply their own server address.
 
 ## Run locally
 

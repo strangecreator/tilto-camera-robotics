@@ -75,17 +75,94 @@ async function startPhone(page, server) {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.invitation = text } } })
   })
 
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'wakeLock', {
+      value: {
+        async request() {
+          const lock = new EventTarget()
+          lock.released = false
+          lock.release = async () => {
+            lock.released = true
+            lock.dispatchEvent(new Event('release'))
+          }
+          window.screenLock = lock
+          return lock
+        }
+      }
+    })
+
+    const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices)
+    let cameraBlocked = true, micBlocked = true
+    navigator.mediaDevices.getUserMedia = constraints => {
+      if (constraints.video && cameraBlocked) {
+        cameraBlocked = false
+        return Promise.reject(new DOMException('Denied', 'NotAllowedError'))
+      }
+      if (constraints.audio && micBlocked) {
+        micBlocked = false
+        return Promise.reject(new DOMException('Denied', 'NotAllowedError'))
+      }
+      return capture(constraints)
+    }
+  })
+
   await page.goto(server + '/meetings/')
   await checkBrand(page, true)
+  assert.equal(await page.locator('details, [data-diagnostics], [data-copy=link], [data-copy=watch]').count(), 0)
+  await page.locator('#start').click()
+  await page.waitForSelector('#notice:visible')
+  assert.match(await page.locator('#notice').textContent(), /^Camera access blocked/)
+  await page.locator('#key').click()
+  assert(await page.locator('#key').evaluate(input => document.activeElement === input))
   await page.locator('#start').click()
   await page.waitForSelector('#live', { timeout: 15000 })
+  assert.match(await page.locator('#micNotice').textContent(), /^Microphone access blocked/)
+  assert.equal(await page.locator('#mute span').textContent(), 'Retry mic')
+  assert.equal(await page.locator('#flip svg').count(), 1)
+  assert.equal(await page.locator('#live input[readonly]').count(), 2)
 
-  const copy = key => page.evaluate(field => {
-    document.querySelector('[data-copy="' + field + '"]').click()
-    return window.invitation
-  }, key)
+  async function copy(key) {
+    const button = page.locator('#live [data-copy="' + key + '"]')
+    await button.click()
+    const value = await page.evaluate(() => window.invitation)
+    assert(value && value === await button.locator('..').locator('input').inputValue())
+    return value
+  }
 
-  return { link: await copy('link'), device: await copy('device') }
+  return { code: await copy('code'), device: await copy('device') }
+}
+
+async function checkWake(phone) {
+  await phone.locator('#mute').click()
+  await phone.evaluate(async () => {
+    const local = document.querySelector('#local')
+    const camera = local.srcObject.getVideoTracks()[0]
+    window.beforeSleep = {
+      camera, mic: local.srcObject.getAudioTracks()[0], peer: window.sender, lock: window.screenLock,
+      code: document.querySelector('#meetingCode').value
+    }
+    function background(hidden) {
+      Object.defineProperty(document, 'hidden', { value: hidden, configurable: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+
+    background(true)
+    await window.screenLock.release()
+    camera.stop()
+    camera.dispatchEvent(new Event('ended'))
+    background(false)
+  })
+
+  await phone.waitForFunction(() => {
+    const stream = document.querySelector('#local').srcObject
+    const { camera, mic, peer, lock, code } = window.beforeSleep
+    const next = stream.getVideoTracks()[0]
+
+    return window.screenLock !== lock && !window.screenLock.released && peer === window.sender &&
+      next !== camera && next.readyState === 'live' && peer.getSenders().some(sender => sender.track === next) &&
+      stream.getAudioTracks()[0] === mic && !mic.enabled && code === document.querySelector('#meetingCode').value &&
+      document.querySelector('#status').textContent === 'Live'
+  }, null, { timeout: 9500 })
 }
 
 async function checkSparseVideo(page) {
@@ -105,7 +182,7 @@ async function checkSparseVideo(page) {
   assert.match(await page.locator('#videoHint').textContent(), /phone.*preview/)
 }
 
-async function exercise(page, invite, phone) {
+async function exercise(page, invite, phone, server) {
   page.setDefaultTimeout(10000)
   await page.waitForLoadState('load')
   await page.evaluate(() => {
@@ -158,12 +235,25 @@ async function exercise(page, invite, phone) {
   })
 
   await checkBrand(page)
+  await page.locator('#settings').click()
+  await page.locator('#server').fill(server)
+  await page.locator('#save').click()
   await page.locator('#link').fill(invite)
   await page.locator('#join').click()
   await checkSparseVideo(page)
   await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Live')
   await page.waitForFunction(() => document.querySelector('#device').textContent === 'Simulated')
   assert.equal(await page.locator('#videoNotice').isVisible(), false)
+
+  await phone.evaluate(() => { window.videoPeer = window.sender })
+  await phone.locator('#mute').click()
+  await phone.waitForFunction(() => document.querySelector('#mute span').textContent === 'Mute mic')
+  assert(await phone.evaluate(() => window.sender === window.videoPeer))
+  assert.equal(await phone.locator('#micNotice').textContent(), '')
+  await phone.locator('#mute').click()
+  assert(await phone.locator('#mute.off svg').isVisible())
+  await phone.locator('#mute').click()
+  assert.equal(await phone.locator('#mute.off').count(), 0)
 
   await page.waitForFunction(async () => {
     const stats = await window.activePeer.getStats()
@@ -281,11 +371,11 @@ try {
     args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio']
   })
 
-  const phone = await camera.newPage()
-  const { link, device } = await startPhone(phone, url)
+  const phone = await camera.newPage({ viewport: { width: 393, height: 724 } })
+  const { code, device } = await startPhone(phone, url)
 
   gateway = spawn(process.execPath, ['gateway.mjs', '--simulate'], {
-    cwd: '../controller', env: { ...process.env, TILTO_DEVICE_URL: device }
+    cwd: '../controller', env: { ...process.env, TILTO_BOARD_CODE: device, TILTO_DEVICE_URL: '' }
   })
 
   const executable = process.env.TILTO_TEST_BINARY
@@ -295,10 +385,13 @@ try {
 
   receiver = await desktop.launch({ executablePath: executable ? resolve(executable) : electron, args, timeout: 18000 })
 
-  await exercise(await receiver.firstWindow({ timeout: 10000 }), link, phone)
+  await exercise(await receiver.firstWindow({ timeout: 10000 }), code, phone, url)
+  await checkWake(phone)
   await phone.locator('#end').click()
+  assert(await phone.evaluate(() => window.screenLock.released))
 
-  console.log('PASS synthetic media, simulated motion, return, peer, picture and control recovery, stop and leave')
+  assert(await phone.locator('#live input').evaluateAll(inputs => inputs.every(input => !input.value)))
+  console.log('PASS device errors, mic retry, wake recovery, both codes, synthetic media, simulated motion, return, peer, picture and control recovery, stop and leave')
 } finally {
   await receiver?.close()
   await camera?.close()

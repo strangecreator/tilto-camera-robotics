@@ -10,10 +10,26 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/shared/brand/tilto-32.png" />
     <link rel="apple-touch-icon" href="/shared/brand/tilto-symbol.png?v=crystal" />
     <link rel="manifest" href="/meetings/manifest.json?v=crystal" />
-    <link rel="stylesheet" href="/site.css?v=crystal" />
-    <script type="module" src="/meetings/camera.js"></script>
+    <link rel="stylesheet" href="/site.css?v=016b" />
+    <script type="module" src="/meetings/camera.js?v=016b"></script>
   </head>
   <body class="phone">
+    <svg class="icons" width="0" height="0" aria-hidden="true">
+      <defs>
+        <symbol id="microphone" viewBox="0 0 24 24">
+          <rect x="8" y="1.5" width="8" height="13" rx="4" fill="currentColor" stroke="none" />
+          <path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4M8 22h8" />
+        </symbol>
+        <symbol id="camera" viewBox="0 0 24 24">
+          <rect x="1" y="5" width="14.5" height="14" rx="3" fill="currentColor" stroke="none" />
+          <path d="M18 10l4-3v10l-4-3z" fill="currentColor" />
+        </symbol>
+        <symbol id="slash" viewBox="0 0 24 24">
+          <path d="M3 3l18 18" stroke="#0c1918" stroke-width="5" />
+          <path d="M3 3l18 18" stroke="#ff9b7a" stroke-width="2.6" />
+        </symbol>
+      </defs>
+    </svg>
     <header>
       <a class="wordmark" href="/">
         <img src="/shared/brand/tilto-horizontal.svg?v=crystal" width="156" height="52" alt="TILTO Camera Robotics" />
@@ -31,69 +47,77 @@
           <span id="hint">Camera off</span>
         </div>
         <div class="tools" hidden id="tools">
-          <button id="mute" type="button">Mute mic</button><button id="flip" type="button">Flip camera</button>
+          <button id="mute" type="button">
+            <svg class="icon" aria-hidden="true"><use href="#microphone" /><use class="slash" href="#slash" /></svg>
+            <span>Mute mic</span>
+          </button>
+          <button id="flip" type="button">
+            <svg class="icon" viewBox="0 0 32 24" aria-hidden="true">
+              <use href="#camera" x="4" y="2" width="24" height="20" />
+              <path d="M6 4Q15-2 24 4m0-3v3h-4M26 20Q17 26 8 20m0 3v-3h4" />
+              <use class="slash" href="#slash" x="4" width="24" height="24" />
+            </svg>
+            <span>Flip camera</span>
+          </button>
         </div>
       </section>
       <section id="create">
         <h1>Start a meeting</h1>
-        <p>Keep this page open while streaming. We log frame rates and connection events, never video or audio.</p>
-        <label class="field"
-          >Camera
+        <p>Keep this page open. Logs include frame rates and connection events only.</p>
+        <label class="field">
+          <svg class="icon" aria-hidden="true"><use href="#camera" /></svg>
+          Camera
           <select id="lens">
             <option value="environment">Rear</option>
             <option value="user">Front</option>
           </select>
         </label>
-        <label class="field"
-          >Picture
+        <label class="field">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2" y="4" width="20" height="16" rx="3" />
+            <circle cx="8" cy="9" r="1.4" fill="currentColor" />
+            <path d="m3 17 4-4 3 3 6-7 6 6" />
+          </svg>
+          Picture
           <select id="quality">
             <option value="720">720p · 30 fps</option>
             <option value="1080">1080p · 30 fps</option>
             <option value="480">480p · 30 fps</option>
           </select>
         </label>
-        <label class="field">Microphone<input type="checkbox" id="mic" checked /></label>
-        <details id="access">
-          <summary>Server access key · Diagnostics</summary>
-          <input
-            id="key"
-            type="password"
-            placeholder="Server access key"
-            autocomplete="off"
-            aria-label="Server access key"
-          />
-          <button type="button" class="full" data-diagnostics>Save diagnostics</button>
-        </details>
+        <label class="field">
+          <svg class="icon" aria-hidden="true"><use href="#microphone" /><use class="slash" href="#slash" /></svg>
+          Microphone
+          <input type="checkbox" id="mic" checked />
+        </label>
+        <label id="access" for="key">Server access key</label>
+        <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" />
+        <p id="notice" role="status"></p>
         <button id="start" class="primary">Start meeting <span>→</span></button>
         <button id="cancel" class="full" hidden>Cancel</button>
       </section>
       <section id="live" hidden>
-        <small>MEETING ID</small>
-        <h1 id="room"></h1>
-        <p>
-          Copy the private link or code into TILTO to watch and control the paired arm. The ID alone identifies the
-          meeting.
-        </p>
+        <p id="micNotice" role="status"></p>
+        <label for="meetingCode">Meeting code</label>
         <div class="actions">
-          <button data-copy="link" class="primary">Copy link</button>
-          <button data-copy="code" title="Enter this code on the same server">Copy code</button>
+          <input readonly id="meetingCode" autocomplete="off" spellcheck="false" />
+          <button data-copy="code" aria-label="Copy meeting code">Copy code</button>
         </div>
-        <button class="full" data-copy="watch">Copy view-only link</button>
-        <details>
-          <summary>Pair the arm · Diagnostics</summary>
-          <p>Give this separate key to the arm’s controller. Keep it private.</p>
-          <button class="full" data-copy="device">Copy pairing link</button>
-          <button type="button" class="full" data-diagnostics>Save diagnostics</button>
-        </details>
+        <label for="boardCode">Arm board code</label>
+        <div class="actions">
+          <input readonly id="boardCode" autocomplete="off" spellcheck="false" />
+          <button data-copy="device" aria-label="Copy arm board code">Copy code</button>
+        </div>
+        <p id="liveNotice" role="status"></p>
         <button class="end full" id="end">End meeting</button>
       </section>
     </main>
     <section id="invite" hidden>
       <small>MEETING INVITATION</small>
       <h1 id="inviteId"></h1>
-      <p>Open TILTO on your computer. Paste this invitation in the meeting field and select Join.</p>
-      <button class="primary" data-copy="link">Copy invitation</button>
+      <p>Open TILTO on your computer. Paste the code in the meeting field and select Join.</p>
+      <button class="primary" data-copy="code">Copy code</button>
+      <p id="inviteNotice" role="status"></p>
     </section>
-    <p id="notice" role="status"></p>
   </body>
 </html>

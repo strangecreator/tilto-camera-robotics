@@ -237,17 +237,66 @@ video {
   stroke-width: 2.8;
   stroke-linejoin: round;
 }
+.icons {
+  position: absolute;
+}
+.icon {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+}
+.field .icon {
+  color: var(--dim);
+  width: 20px;
+  height: 20px;
+}
+.field select,
+.field input {
+  margin-left: auto;
+}
+.slash {
+  display: none;
+}
+.off .slash,
+.field:has(#mic:not(:checked)) .slash {
+  display: inline;
+}
 .tools {
   position: absolute;
-  bottom: 16px;
-  inset-inline: 16px;
-  gap: 10px;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px;
+  border: 1px solid #def8ea38;
+  border-radius: 20px;
+  background: #0a1616e6;
+  backdrop-filter: blur(16px);
+  gap: 4px;
 }
 .tools button {
-  background: #081816c9;
-  border-color: #def8ea42;
-  backdrop-filter: blur(16px);
-  font-size: 14px;
+  display: grid;
+  place-items: center;
+  gap: 5px;
+  min-width: 100px;
+  padding: 7px 10px;
+  color: white;
+  font-size: 13px;
+  font-weight: 500;
+  background: transparent;
+  border: none;
+  white-space: nowrap;
+}
+.tools button:active,
+.tools button:focus-visible {
+  background: #ffffff1a;
+}
+#flip .icon {
+  width: 30px;
 }
 .field {
   border-bottom: 1px solid var(--line);
@@ -268,59 +317,81 @@ input[type='checkbox'] {
   min-height: 20px;
   accent-color: var(--mint);
 }
-details {
-  margin: 18px 0 22px;
+#access,
+#live label {
+  display: block;
+  margin: 20px 0 9px;
 }
-summary {
-  cursor: pointer;
-  font-size: 15px;
-  color: var(--dim);
+#live label:first-of-type {
+  margin-top: 0;
 }
-details input,
-details p {
-  margin-top: 12px;
-  width: 100%;
+.phone main > section {
+  min-width: 0;
 }
+#key,
 .phone .primary,
 .full {
   width: 100%;
 }
+#start,
+#cancel,
+#end {
+  margin-top: 22px;
+}
 .actions {
   gap: 10px;
 }
-.actions button {
+.actions input {
   flex: 1;
-  justify-content: center;
+  width: 0;
+  min-width: 0;
+  padding-inline: 12px;
+  font: 16px ui-monospace, Menlo, Consolas, monospace;
+  text-overflow: ellipsis;
+}
+.phone input:not([type='checkbox']) {
+  background: #071311;
+  border-color: #394e4a;
+}
+.phone :focus-visible {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+.actions button {
+  min-width: 110px;
+  color: var(--mint);
   white-space: nowrap;
 }
-.full {
-  margin-top: 12px;
-}
 .end {
-  background: #3a2521;
-  border-color: #704036;
-  color: #ffb49a;
+  background: #ff9b7a;
+  border-color: transparent;
+  color: #301710;
+  font-weight: 620;
 }
 .end:hover {
-  background: #542d26;
+  background: #ffb096;
 }
 #invite {
   max-width: 438px;
   margin: 15vh auto;
 }
-#notice:not(:empty) {
-  position: fixed;
-  left: 50%;
-  bottom: max(15px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  background: #243c37;
-  padding: 15px 18px;
-  border: 1px solid #5b867a;
-  border-radius: 15px;
-  color: white;
-  width: max-content;
-  max-width: 90vw;
-  z-index: 5;
+.phone p[role='status'] {
+  margin: 14px 0 0;
+  padding-left: 12px;
+  color: #ffcc9c;
+  border-left: 2px solid currentColor;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.phone p[role='status']:empty {
+  display: none;
+}
+.phone #micNotice {
+  margin: 0 0 16px;
+}
+.phone p[role='status'].info {
+  color: var(--mint);
 }
 @media (max-width: 720px) and (orientation: portrait), (max-width: 540px) {
   header,
@@ -353,16 +424,34 @@ details p {
     flex-direction: column;
   }
   .phone main {
-    padding-top: 20px;
+    gap: 18px;
+    padding: 16px 0 0;
   }
   .phone .view {
-    height: clamp(210px, 32svh, 440px);
+    height: clamp(144px, 26svh, 340px);
   }
   .phone.broadcast .view {
-    height: 47svh;
+    height: clamp(210px, 100svh - 400px, 55svh);
   }
   .phone p {
-    font-size: 15px;
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+  .phone h1 {
+    margin: 0 0 8px;
+  }
+  .phone .field {
+    min-height: 46px;
+  }
+  #access {
+    margin-top: 14px;
+  }
+  #start,
+  #cancel {
+    margin-top: 16px;
+  }
+  .tools {
+    bottom: 10px;
   }
 }
 @media (max-height: 550px) and (orientation: landscape) {
@@ -394,10 +483,16 @@ details p {
     font-size: 14px;
     margin-bottom: 8px;
   }
-  .phone details {
-    margin: 10px 0;
+  #access,
+  #live label {
+    margin: 10px 0 6px;
   }
-  .phone button,
+  #start,
+  #cancel,
+  #end {
+    margin-top: 14px;
+  }
+  .phone button:not(.tools button),
   .field {
     min-height: 36px;
     font-size: 14px;

@@ -4,8 +4,8 @@ For a slow or black picture, check the phone preview first. Keep the meeting pag
 
 ## Find a session
 
-On the phone, expand **Server access key · Diagnostics** or **Pair the arm · Diagnostics** and choose **Save diagnostics**.
-On the desktop, choose **Settings → Diagnostics → Save log**. Each export contains the latest local events, including earlier calls.
+The phone sends meeting diagnostics automatically. On the desktop, choose **Settings → Diagnostics → Save log** for a local copy
+of receiver events, including earlier calls.
 
 The operator can inspect the same events on the relay. From a repository checkout with Node installed, run the following commands.
 Set `REMOTE` to the SSH host and `FILE` to an exported JSON path.
@@ -35,14 +35,18 @@ An absent field means the browser omitted that measurement. The requested track 
 The phone and receiver sample WebRTC counters roughly every second while the page is running. Reports normally leave in three-second batches.
 The relay counts video packets, marker bits, bytes and forwarding failures every five seconds, even when the picture stalls.
 
+The phone reports camera permission errors as 102 and capture failures as 103. Codes 111 and 112 identify the wake lock
+and camera restart. Microphone permission, capture and sender failures use 113, 114 and 115 respectively.
+
 ## Storage
 
 The relay receives reports for authenticated meetings. A separate random label identifies each room and publisher connection.
 The records contain numeric counters, event codes and timestamps. Media, meeting links, credentials, exception text and motor commands stay out of these records.
 
 Each browser profile keeps up to 14,400 events in IndexedDB. A device retries up to 300 pending events in memory during the call.
-Closing the app, losing network access or suspending the browser can prevent the final upload. Use the local export to recover events in that case.
-A permissions error before room creation is local to the phone. Browser storage limits and clearing site data affect that device's history.
+Closing the app, losing network access or suspending the browser can prevent the final upload. The desktop export can recover missing receiver events.
+A camera error before room creation stays in the phone browser’s IndexedDB database `tilto.diagnostics`, in the `events` store.
+A microphone failure can reach the server once the video meeting connects. Browser storage limits and clearing site data affect that device's history.
 
 The Linux service writes to the journal. An hourly timer compresses new service entries into the private directory
 `/var/log/tilto-archive`. The archive keeps the newest files within 2 GiB by default.

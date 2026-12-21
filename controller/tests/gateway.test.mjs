@@ -20,18 +20,18 @@ test('physical mode requires local opt-in before opening a connection', async ()
   assert.match(error, /--allow-motion/)
 })
 
-test('gateway authenticates first and the simulator stops on input loss', { timeout: 5500 }, async (t) => {
+async function openGateway(t, envFor) {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
   await once(server, 'listening')
-  const link = 'http://127.0.0.1:' + server.address().port + '/meetings/mock#device=' + token
-  const child = spawn(process.execPath, [path, '--simulate'], { env: { ...process.env, TILTO_DEVICE_URL: link } })
+
+  const origin = 'http://127.0.0.1:' + server.address().port
+  const child = spawn(process.execPath, [path, '--simulate'], { env: envFor(origin) })
   let log = ''
-  child.stdout.on('data', (data) => {
-    log += data
-  })
-  child.stderr.on('data', (data) => {
-    log += data
-  })
+  for (const stream of [child.stdout, child.stderr]) {
+    stream.on('data', (data) => {
+      log += data
+    })
+  }
   const done = once(child, 'close')
   t.after(() => {
     if (child.exitCode === null) child.kill()
@@ -42,10 +42,21 @@ test('gateway authenticates first and the simulator stops on input loss', { time
   const [ws, request] = await once(server, 'connection')
   const receive = async () => JSON.parse((await once(ws, 'message'))[0].toString())
   const send = (data) => ws.send(JSON.stringify(data))
-  const auth = await receive()
+  const close = async () => {
+    ws.close(1000)
+    assert.equal((await done)[0], 0)
+    assert.equal(log.includes(token), false)
+  }
 
-  assert.equal(request.url, '/control/v1/mock/device')
-  assert.deepEqual(auth, { type: 'auth', token })
+  assert.deepEqual(await receive(), { type: 'auth', token })
+  return { receive, send, close, endpoint: request.url }
+}
+
+test('device links authenticate and the simulator stops on input loss', { timeout: 5500 }, async (t) => {
+  const { receive, send, close, endpoint } = await openGateway(t, (origin) => ({
+    TILTO_DEVICE_URL: origin + '/meetings/mock#device=' + token
+  }))
+  assert.equal(endpoint, '/control/v1/mock/device')
   send({ type: 'presence', online: true })
   const state = await receive()
   assert.equal(state.type, 'state')
@@ -61,7 +72,13 @@ test('gateway authenticates first and the simulator stops on input loss', { time
   assert.ok(r.delta[0] < -2)
   assert.equal(r.torque, true)
   assert.match(r.status, /expired/)
-  ws.close(1000)
-  assert.equal((await done)[0], 0)
-  assert.ok(!log.includes(token))
+  await close()
+})
+
+test('board codes authenticate without putting the token in the URL', { timeout: 5000 }, async (t) => {
+  const { close, endpoint } = await openGateway(t, (origin) => ({
+    TILTO_BOARD_CODE: ['tilto1', Buffer.from(origin).toString('base64url'), 'testing-room', token].join('.')
+  }))
+  assert.equal(endpoint, '/control/v1/testing-room/device')
+  await close()
 })

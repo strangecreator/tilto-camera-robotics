@@ -394,25 +394,48 @@ details[open] > summary::after {
 .joint:nth-child(n + 5) {
   --tone: #e6be82;
 }
+#preferences {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+#settingsBody {
+  flex: 1;
+}
+#settingsBody > section:last-child {
+  border-bottom: 0;
+}
 #preferences label {
   display: block;
   color: var(--dim);
-  margin: 15px 0 8px;
+  margin-bottom: 8px;
+}
+#options input + label {
+  margin-top: 15px;
+}
+#cameraView h2 {
+  margin-bottom: 8px;
 }
 #preferences label.row {
   display: flex;
-  gap: 16px;
+  gap: 12px;
+  margin: 0;
+  min-height: 34px;
 }
 #preferences input[type='range'] {
   max-width: 45%;
 }
-#preferences label:first-child {
-  margin-top: 0;
-}
 .form-actions {
-  margin-top: 22px;
+  flex-shrink: 0;
+  padding: 18px 19px;
+  border-top: 1px solid var(--line);
 }
-#error:empty {
+#error {
+  margin: 0 0 12px;
+}
+#error:empty,
+#exportStatus:empty {
   display: none;
 }
 #updateStatus {
@@ -421,10 +444,6 @@ details[open] > summary::after {
 }
 #check {
   margin-left: auto;
-}
-#updates {
-  border-bottom: 0;
-  padding-top: 22px;
 }
 dialog {
   background: var(--panel);

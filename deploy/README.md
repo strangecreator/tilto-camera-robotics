@@ -49,7 +49,7 @@ The relay service runs under a dynamic user. Its first installation generates a 
 in `/etc/tilto/relay.env`, readable by root. Use a private terminal to retrieve the value of `TILTO_CREATOR_KEY`.
 On a camera phone, enter it under **Server access key** on `/meetings/`.
 A private setup QR may encode `https://<host>/meetings/#create=<key>`. Generate it locally and protect it like the key.
-The phone clears the fragment after filling the field. Operator links and device links use separate per-meeting credentials.
+The phone clears the fragment after filling the field. The meeting code and arm board code use separate per-meeting credentials.
 Keep the creator key out of chat, Git, screenshots, meeting invitations and public downloads.
 
 For a new installation, check that an anonymous meeting creation request returns HTTP 401.
@@ -73,7 +73,7 @@ To manually roll back, point `/opt/tilto/current` to the selected prior release 
 
 To migrate from an IP to a domain, set the DNS A record, repeat the HTTPS step with the new `HOST`,
 verify the certificate for that name and generate a new setup link. Keep `TILTO_PUBLIC_IP` set to the media server address.
-Change the receiver's saved meeting server and update directory if needed. New meeting links use the origin of the phone page.
+Change the receiver's saved meeting server and update directory if needed. The meeting server must match the phone website. New board codes include that address.
 
 To rotate the creator key, replace the value in `/etc/tilto/relay.env` with a fresh random secret and restart `tilto.service`.
 Other relay options are documented in the [server guide](../server/README.md).

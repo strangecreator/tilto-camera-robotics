@@ -7,8 +7,11 @@ The standalone simulator runs with Node.js 22.12 or newer on Windows, Linux or m
 ## Try a meeting without hardware
 
 1. Install Node.js with npm. From this `controller` folder, run the three commands below. Tests use memory and loopback sockets.
-2. On the meeting page, start the camera. Open **Pair the arm** and use **Copy pairing link**. Paste this private link into the waiting terminal and press Enter. Input stays hidden. Use HTTPS for a deployed server, or HTTP on loopback for a same-machine test.
-3. Give the operator the separate **Copy link** invitation. Paste it in Tilto and join. A **Simulated** label identifies synthetic telemetry. Once the live picture appears, enable torque and try A, D, W and the mouse. The instrument scales and joint readouts follow the planner. The physical phone stays still.
+2. On the meeting page, start the camera. Select **Copy code** beside **Arm board code**. Paste the private code into the waiting
+   terminal and press Enter. Input stays hidden. Use HTTPS for a deployed server, or HTTP on loopback for a same-machine test.
+3. Select **Copy code** beside **Meeting code** and give that code to the operator. Paste it in Tilto and join. A **Simulated**
+   label identifies synthetic telemetry. Once the live picture appears, enable torque and try A, D, W and the mouse. The
+   instrument scales and joint readouts follow the planner. The physical phone stays still.
 4. Press **Stop** to halt. A second operator can take over when the first leaves. End the meeting or press Ctrl+C in the gateway terminal to disconnect.
 
 ```sh
@@ -17,11 +20,14 @@ npm test
 node gateway.mjs --simulate
 ```
 
-For unattended tests, provide the pairing link in `TILTO_DEVICE_URL` using your process supervisor's secret storage. A pairing link authenticates a device. A meeting invitation with operator access authorizes movement once the gateway permits it. Use **Copy view-only link** for other viewers.
+Use your supervisor's secret storage to set `TILTO_BOARD_CODE` for unattended tests. The gateway also accepts older device links at the hidden prompt or through `TILTO_DEVICE_URL`.
+
+The board code authenticates the arm gateway. Give the remote operator the meeting code. The two credentials grant different roles and expire when the meeting ends.
 
 ## Private Mac bundle
 
-Use the original `SO101-Meeting-Mac-v1.6-E.zip` for the calibrated arm. The developer package is a different archive. If you already have `Tilto-arm-Mac.zip`, unpack it on the arm-side Mac and skip the export.
+Use the original `SO101-Meeting-Mac-v1.6-E.zip` for the calibrated arm. The developer package is a different archive. If you
+already have `Tilto-arm-Mac-0.1.6.zip`, unpack it on the arm-side Mac and skip the export.
 
 From this repository's `controller` folder, use Python 3.9 or newer and point `ARCHIVE` at the original file.
 
@@ -31,7 +37,7 @@ python3 export_station.py "$ARCHIVE"
 
 The exporter checks the release digest and copies only the matched Mac station and gateway into `.private/Tilto-arm-Mac.zip`. Share this archive privately with the colleague operating this arm. It contains hardware references, interpreter binaries and station source. Keep it outside public downloads and version control.
 
-On the receiving Mac, open two terminals in the unpacked `Tilto-arm-Mac` folder. First test the station's memory-only bus. The first terminal runs the station.
+On the arm-side Mac, open two terminals in the unpacked `Tilto-arm-Mac` folder. First test the station's memory-only bus. The first terminal runs the station.
 
 ```sh
 cd station
@@ -48,14 +54,16 @@ read -r STATION
 node gateway.mjs --preview "$STATION"
 ```
 
-Paste the private device link at the hidden prompt. Use the same meeting workflow as the standalone simulator. Preview checks the station mode before opening a control socket. Use Ctrl+C in the gateway and then in the station to exit.
+Paste the private board code at the hidden prompt. Use the same meeting workflow as the standalone simulator. Preview checks the
+station mode before opening a control socket. Use Ctrl+C in the gateway and then in the station to exit.
 
 ## Supervised USB operation
 
 Use the matched Variant E arm and its own calibrated station. A different assembly requires its own reference pose, encoder mapping, travel envelope and clearance verification. Keep a local operator with a physical power cutoff, a clear work area and support for the links and phone. Network Stop depends on communication and station power.
 
 1. Close the local movement controls and other USB clients. Start the matched, supported arm in a clear pose. In the first terminal, from `station`, run `./Start\ USB.command --no-browser`.
-2. From `controller` in the second terminal, run the commands below. Enter the station URL shown in the first terminal, then the private device link at the hidden prompt. Confirm the trusted relay address and operator before authorizing a hardware session.
+2. From `controller` in the second terminal, run the commands below. Enter the station URL shown in the first terminal, then the
+   private board code at the hidden prompt. Confirm the trusted relay address and operator before authorizing a hardware session.
 3. Verify six measured joints and the live image. The gateway starts with operator control inactive. The operator explicitly enables torque, or acquires control if the joints already hold. The station must confirm all six holds before motion. Resolve blocked poses or alarms at the arm.
 4. Use **Stop** before leaving. The servos can continue holding. Disconnect the gateway with Ctrl+C. Handle torque release locally with the arm supported.
 
@@ -70,7 +78,13 @@ The station retains its encoder configuration, thermal checks, communication che
 
 ## Device protocol, version 1
 
-Use the origin and ID from the pairing link `https://<server>/meetings/<id>#device=<token>`. Connect to `wss://<server>/control/v1/<id>/device`. The operator connects to the matching `/operator` endpoint. Each sends a first text frame `{"type":"auth","token":"…"}` using its own role token. The relay sends `{"type":"presence","online":true}` or `false` on connection and each peer change.
+The phone generates `tilto1.<origin>.<id>.<deviceToken>`. Split on the three dots. Decode the origin as unpadded base64url to
+recover the canonical server origin, including any custom port. Use the 12-character ID and 43-character device token as supplied.
+Keep the entire code private. Legacy links carry the same fields as `https://<server>/meetings/<id>#device=<token>`.
+
+Connect to `wss://<server>/control/v1/<id>/device`. The operator connects to the matching `/operator` endpoint. Each sends a first
+text frame `{"type":"auth","token":"…"}` using its own role token. The relay sends `{"type":"presence","online":true}` or `false`
+on connection and each peer change.
 
 Send a state about every 50 ms while the operator is present. The following values illustrate the wire format.
 

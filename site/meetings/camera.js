@@ -1,9 +1,11 @@
-import { diagnostics, downloadDiagnostics } from '/shared/diagnostics.js'
-import { api, invite, meetingCode, negotiate, parseInvite } from '/shared/meeting.js'
+import { cameraFlow } from './wake.js'
+import { mediaMetrics } from '/shared/metrics.js'
+import { diagnostics } from '/shared/diagnostics.js'
+import { api, boardCode, meetingCode, negotiate, parseInvite } from '/shared/meeting.js'
 
 const el = (id) => document.getElementById(id)
 const origin = location.origin
-let session, noticeTimer
+let session
 let links = {}
 
 // Stable diagnostic codes keep browser messages, device names and URLs out of logs.
@@ -18,19 +20,90 @@ const failure = {
   negotiation: 108,
   flip: 109,
   preview: 110,
-  wakeLock: 111
+  wakeLock: 111,
+  cameraRestart: 112,
+  micPermission: 113,
+  micCapture: 114,
+  micSender: 115
 }
 
 function recordError(active, reason, error) {
   active.log.event('error', { reason, code: error?.status || 0 })
 }
 
-function notify(message) {
-  clearTimeout(noticeTimer)
-  el('notice').textContent = message
-  noticeTimer = setTimeout(() => {
-    el('notice').textContent = ''
-  }, 5600)
+function notify(message, temporary = false) {
+  const box = el(!el('invite').hidden ? 'inviteNotice' : el('live').hidden ? 'notice' : 'liveNotice')
+  clearTimeout(box.timer)
+  box.classList.toggle('info', temporary)
+  box.textContent = message
+  if (temporary) box.timer = setTimeout(() => (box.textContent = ''), 3500)
+}
+
+function blocked(error) {
+  return ['NotAllowedError', 'SecurityError'].includes(error.name)
+}
+
+function deviceError(device, error) {
+  if (blocked(error)) return `${device} access blocked. Check this site’s permissions and your browser’s ${device.toLowerCase()} access in system settings.`
+  if (error.name === 'NotFoundError') return `No ${device.toLowerCase()} found. Check the device and try again.`
+  if (error.name === 'OverconstrainedError') return `${device} settings unavailable. Try a different setting.`
+  if (['NotReadableError', 'AbortError'].includes(error.name)) {
+    return `${device} could not start. Close other apps using the ${device.toLowerCase()} and retry.`
+  }
+  return `${device} unavailable. Check your device and try again.`
+}
+
+function micButton(label) {
+  el('mute').querySelector('span').textContent = label
+  el('mute').classList.toggle('off', label !== 'Mute mic')
+}
+
+function reportMic(active, message) {
+  if (active !== session) return
+  el('micNotice').textContent = message
+  micButton(message ? 'Retry mic' : 'Mute mic')
+}
+
+async function openMic(active) {
+  let track
+  try {
+    const audio = await navigator.mediaDevices.getUserMedia({ audio: true })
+    track = audio.getAudioTracks()[0]
+    if (active !== session) return track?.stop()
+    if (!track || track.readyState !== 'live') throw new DOMException('Missing audio', 'NotFoundError')
+  } catch (error) {
+    if (active !== session) return
+    recordError(active, blocked(error) ? failure.micPermission : failure.micCapture, error)
+    reportMic(active, deviceError('Microphone', error) + ' Video only.')
+    return
+  }
+
+  const peer = active.peer
+  if (active.room) {
+    // The initial offer reserved an audio sender so receivers keep the same video and control connections.
+    try {
+      const audio = peer?.pc.getTransceivers().find((item) => item.receiver.track.kind === 'audio')
+      if (!audio || peer.pc.connectionState !== 'connected') throw new Error()
+      await audio.sender.replaceTrack(track)
+      if (active !== session || peer !== active.peer) throw new Error()
+    } catch (error) {
+      track.stop()
+      if (active !== session) return
+      recordError(active, failure.micSender, error)
+      reportMic(active, 'Microphone disconnected. Retry when the camera is live.')
+      return
+    }
+    active.log.event('unmute', { reason: 2 })
+  }
+
+  active.stream.addTrack(track)
+  observeTrack(track, active)
+  reportMic(active, '')
+  track.addEventListener('ended', () => {
+    if (active !== session || !active.stream.getAudioTracks().includes(track)) return
+    active.stream.removeTrack(track)
+    reportMic(active, 'Microphone disconnected. Video only.')
+  }, { once: true })
 }
 
 function status(message, live = false) {
@@ -38,18 +111,38 @@ function status(message, live = false) {
   el('status').classList.toggle('live', live)
 }
 
-async function stayAwake() {
+async function stayAwake(retry = false) {
   const active = session
   if (!active?.stream || document.hidden || !navigator.wakeLock || active.waking) return
   if (active.wake && !active.wake.released) return
 
+  clearTimeout(active.relock)
   active.waking = true
   try {
     const lock = await navigator.wakeLock.request('screen')
-    if (active === session) active.wake = lock
-    else await lock.release()
+    if (active !== session || document.hidden) return await lock.release()
+
+    const obtained = performance.now()
+    active.wake = lock
+    lock.addEventListener('release', () => {
+      if (active !== session || active.wake !== lock) return
+      active.wake = null
+      if (document.hidden) return
+
+      // Some power-saving modes immediately revoke every new lock.
+      if (retry && performance.now() - obtained < 10000) {
+        recordError(active, failure.wakeLock)
+        return
+      }
+
+      active.log.event('retry', { reason: failure.wakeLock })
+      active.relock = setTimeout(() => {
+        if (active !== session) return
+        stayAwake(true)
+      }, 1000)
+    }, { once: true })
   } catch {
-    if (active === session) recordError(active, failure.wakeLock)
+    if (active === session && !document.hidden) recordError(active, failure.wakeLock)
   } finally {
     active.waking = false
   }
@@ -81,9 +174,13 @@ function end(message, closing = false) {
   if (!active) return
   session = null
   links = {}
+  el('meetingCode').value = el('boardCode').value = ''
+  el('liveNotice').textContent = el('micNotice').textContent = ''
   active.abort.abort()
   clearTimeout(active.deadline)
   clearTimeout(active.retry)
+  clearTimeout(active.relock)
+  clearTimeout(active.cameraCheck)
   if (active.preview !== undefined) el('local').cancelVideoFrameCallback(active.preview)
   closePeer(active)
   active.stream?.getTracks().forEach((track) => track.stop())
@@ -107,7 +204,7 @@ function end(message, closing = false) {
   el('start').hidden = false
   el('cancel').hidden = true
   status('Meetings')
-  notify(message)
+  notify(message, message === 'Meeting ended' || message === 'Cancelled')
 }
 
 function constraints(lens, height) {
@@ -123,27 +220,39 @@ function observeTrack(track, active) {
   const camera = track.kind === 'video'
   const reason = camera ? 1 : 2
   const current = () => active === session && active.stream.getTracks().includes(track)
-  if (camera) active.log.track(track)
+  if (camera) {
+    active.log.track(track)
+    active.device = track.getSettings?.().deviceId
+  }
 
   track.onended = () => {
     if (!current()) return
     active.log.event('ended', { reason })
-    if (camera) end('Camera access ended. Start a new meeting.')
+    if (camera) {
+      if (active.peer) cameraStatus(active)
+      checkCamera(active)
+    }
   }
   track.onmute = track.onunmute = (event) => {
     if (!current()) return
     active.log.event(event.type, { reason })
-    if (camera && active.peer) cameraStatus(active)
+    if (camera) {
+      if (active.peer) cameraStatus(active)
+      checkCamera(active)
+    }
   }
 }
 
 function preview(active) {
   const video = el('local')
+  const camera = active.stream.getVideoTracks()[0]
   if (active.preview !== undefined) video.cancelVideoFrameCallback(active.preview)
   video.srcObject = active.stream
+  active.frames = 0
 
   function frame(now) {
-    if (session !== active) return
+    if (session !== active || camera !== active.stream.getVideoTracks()[0]) return
+    active.frames++
     active.log.frame(now)
     active.preview = video.requestVideoFrameCallback(frame)
   }
@@ -151,14 +260,83 @@ function preview(active) {
   if (video.requestVideoFrameCallback) active.preview = video.requestVideoFrameCallback(frame)
 }
 
-function resumePreview() {
+async function frameSample(active) {
+  const sample = { at: performance.now() }
+  if (el('local').requestVideoFrameCallback) sample.rendered = active.frames
+  if (!active.peer) return sample
+
+  try {
+    const report = await active.peer.pc.getStats()
+    const { captured, encoded } = mediaMetrics(report, true)
+    sample.captured = captured
+    sample.encoded = encoded
+  } catch {
+    // Closing a peer can interrupt the stats request.
+  }
+  return sample
+}
+
+// Check once after a wake or track change. A second stall needs a user gesture
+// so revoking access or throttling a tab cannot cause a repeated restart loop.
+function checkCamera(active) {
+  clearTimeout(active.cameraCheck)
+  if (session !== active || document.hidden || active.flipping || active.needsTap) return
+
+  const camera = active.stream.getVideoTracks()[0]
+  const peer = active.peer
+  const first = frameSample(active)
+  const current = () =>
+    active === session && !document.hidden && !active.flipping && active.cameraCheck === timer && active.peer === peer
+
+  const timer = setTimeout(async () => {
+    if (!current()) return
+    if (camera?.readyState === 'live' && !camera.muted) {
+      const [before, after] = await Promise.all([first, frameSample(active)])
+      if (!current()) return
+
+      const flow = cameraFlow(before, after)
+      if (flow !== 'stalled') {
+        if (flow === 'moving') active.restarted = false
+        active.checking = false
+        if (peer) cameraStatus(active)
+        return
+      }
+    }
+
+    active.log.event('stall', { reason: failure.cameraRestart })
+    if (active.restarted) return requireCameraTap(active)
+    replaceCamera(active, active.lens)
+  }, camera?.readyState === 'ended' ? 250 : 2500)
+
+  active.cameraCheck = timer
+}
+
+function requireCameraTap(active) {
+  active.needsTap = true
+  cameraStatus(active)
+  notify('Tap the preview to retry the camera.')
+}
+
+function resumePreview(event) {
   const active = session
-  if (!active?.stream || active.flipping) return
+  if (!active?.stream) return
   const video = el('local')
+  if (document.hidden) active.checking = true
   if (active.peer) cameraStatus(active)
-  if (document.hidden) return
+  if (document.hidden) {
+    clearTimeout(active.cameraCheck)
+    clearTimeout(active.relock)
+    return
+  }
 
   stayAwake()
+  if (active.flipping) return
+  if (active.needsTap) {
+    if (event?.type === 'click') replaceCamera(active, active.lens)
+    return
+  }
+
+  checkCamera(active)
   if (!video.paused || active.resuming) return
   active.resuming = true
   video
@@ -166,7 +344,7 @@ function resumePreview() {
     .catch((error) => {
       if (active !== session || document.hidden || active.flipping || error.name === 'AbortError') return
       recordError(active, failure.preview)
-      notify('Tap the camera preview to resume playback.')
+      notify('Tap the camera preview to resume playback.', true)
     })
     .finally(() => {
       active.resuming = false
@@ -178,13 +356,18 @@ function cameraStatus(active) {
   el('flip').disabled = !connected || active.flipping
 
   const camera = active.stream.getVideoTracks()[0]
-  const paused = document.hidden || el('local').paused || active.flipping || !camera?.enabled || camera.muted
-  const live = connected && !paused
+  const paused =
+    document.hidden || el('local').paused || active.flipping || active.needsTap ||
+    camera?.readyState !== 'live' || !camera.enabled || camera.muted
+  const live = connected && !paused && !active.checking
+  el('flip').classList.toggle('off', !live)
   if (active.live !== live) active.log.event(live ? 'live' : 'pause')
   active.live = live
 
-  if (!connected) status(active.peer && el('live').hidden && !active.retries ? 'Connecting' : 'Reconnecting')
+  if (active.needsTap) status('Tap to retry')
+  else if (!connected) status(active.peer && el('live').hidden && !active.retries ? 'Connecting' : 'Reconnecting')
   else if (paused) status('Camera paused')
+  else if (active.checking) status('Resuming camera')
   else status('Live', true)
 }
 
@@ -197,8 +380,7 @@ function connected(active) {
   el('create').hidden = true
   el('live').hidden = el('tools').hidden = false
   document.body.classList.add('broadcast')
-  cameraStatus(active)
-  stayAwake()
+  resumePreview()
 }
 
 function interrupted(active) {
@@ -229,7 +411,7 @@ function retry(active, peer, error) {
 
 async function publish(active) {
   if (active !== session || active.peer || active.flipping) return
-  if (active.stream.getVideoTracks()[0]?.readyState !== 'live') return end('Camera access ended. Start a new meeting.')
+  if (active.stream.getVideoTracks()[0]?.readyState !== 'live') return checkCamera(active)
 
   let pc
   try {
@@ -262,6 +444,10 @@ async function publish(active) {
 
   try {
     const rate = active.height === 1080 ? 5000000 : active.height === 720 ? 3000000 : 1400000
+    // Reserve an audio sender so Retry mic can attach without renegotiating.
+    if (!active.stream.getAudioTracks().length) {
+      pc.addTransceiver('audio', { direction: 'sendonly', streams: [active.stream] })
+    }
     await negotiate(pc, active.room, peer.abort.signal, active.stream, rate)
   } catch (error) {
     retry(active, peer, error)
@@ -275,6 +461,7 @@ async function start() {
     log: diagnostics('publish'),
     abort: new AbortController(),
     lens: el('lens').value,
+    useMic: el('mic').checked,
     height: Number(el('quality').value),
     retries: 0,
     flipping: false,
@@ -286,25 +473,29 @@ async function start() {
     return end('Open this page over HTTPS to share the camera.')
   }
 
+  notify('')
   el('start').hidden = true
   el('cancel').hidden = false
   status('Opening camera')
 
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: constraints(active.lens, active.height),
-      audio: el('mic').checked
-    })
+    const video = constraints(active.lens, active.height)
+    const stream = await navigator.mediaDevices.getUserMedia({ video })
     if (active !== session) return stream.getTracks().forEach((track) => track.stop())
 
     active.stream = stream
-    stream.getTracks().forEach((track) => observeTrack(track, active))
+    observeTrack(stream.getVideoTracks()[0], active)
     stayAwake()
-
     preview(active)
     el('placeholder').hidden = true
-    el('mute').hidden = !stream.getAudioTracks().length
-    el('mute').textContent = 'Mute mic'
+    micButton('Unmute mic')
+    el('mute').disabled = false
+    if (active.useMic) {
+      status('Opening mic')
+      await openMic(active)
+      if (active !== session) return
+    }
+
     status('Connecting')
     active.deadline = setTimeout(() => {
       if (session !== active) return
@@ -319,76 +510,95 @@ async function start() {
     room.origin = origin
     active.room = room
     active.log.attach(room)
-    el('room').textContent = room.id
-    links = {
-      link: invite(room, origin),
-      code: meetingCode(room),
-      watch: invite(room, origin, false),
-      device: `${origin}/meetings/${room.id}#device=${room.deviceToken}`
-    }
+    links = { code: meetingCode(room), device: boardCode(room) }
+    el('meetingCode').value = links.code
+    el('boardCode').value = links.device
 
     await publish(active)
   } catch (error) {
     if (session !== active) return
-    const reason = active.stream
-      ? failure.room
-      : error.name === 'NotAllowedError'
-        ? failure.permission
-        : failure.capture
-    recordError(active, reason, error)
-    if (error.status === 401 || error.status === 403) el('access').open = true
-    end(
-      error.name === 'NotAllowedError'
-        ? 'Allow camera and microphone access, or disable the microphone and retry.'
-        : error.message
-    )
+    if (!active.stream) {
+      recordError(active, blocked(error) ? failure.permission : failure.capture, error)
+      return end(deviceError('Camera', error))
+    }
+
+    recordError(active, failure.room, error)
+    if (error.status === 401 || error.status === 403) {
+      end('Check the server access key and try again.')
+      el('key').focus()
+    } else {
+      end(error.status ? error.message : 'Meeting server unavailable. Check your connection and retry.')
+    }
   }
 }
 
-el('flip').onclick = async () => {
+el('flip').onclick = () => {
   const active = session
-  const peer = active?.peer
-  if (peer?.pc.connectionState !== 'connected' || active.flipping) return
+  if (active?.peer?.pc.connectionState === 'connected') {
+    replaceCamera(active, active.lens === 'environment' ? 'user' : 'environment')
+  }
+}
 
-  active.flipping = true
-  active.log.event('flip')
-  cameraStatus(active)
+async function replaceCamera(active, target) {
+  if (active !== session || document.hidden || active.flipping) return
+
+  const peer = active.peer
   const old = active.stream.getVideoTracks()[0]
-  const sender = peer.pc.getSenders().find((s) => s.track === old)
-  const target = active.lens === 'environment' ? 'user' : 'environment'
+  const sender = peer?.pc.getSenders().find((s) => s.track === old)
+  const same = target === active.lens
+  const reason = same ? failure.cameraRestart : failure.flip
+  const video = constraints(target, active.height)
+  if (same && active.device) video.deviceId = { exact: active.device }
+
+  clearTimeout(active.cameraCheck)
+  if (active.needsTap) notify('')
+  active.restarted = same
+  active.checking = same
+  active.needsTap = false
+  active.flipping = true
+  active.log.event(same ? 'retry' : 'flip', { reason })
+  cameraStatus(active)
+
   let replacement
   try {
-    // Mobile browsers often permit only one camera at a time.
-    old.onended = old.onmute = old.onunmute = null
-    old.stop()
-    const stream = await navigator.mediaDevices.getUserMedia({ video: constraints(target, active.height) })
+    // Mobile browsers often permit only one camera. Keep the mic and its mute state.
+    if (old) {
+      old.onended = old.onmute = old.onunmute = null
+      old.stop()
+    }
+
+    const stream = await navigator.mediaDevices.getUserMedia({ video })
     replacement = stream.getVideoTracks()[0]
     if (active !== session) return replacement.stop()
 
-    active.stream.removeTrack(old)
+    if (old) active.stream.removeTrack(old)
     active.stream.addTrack(replacement)
     observeTrack(replacement, active)
     active.lens = el('lens').value = target
     preview(active)
 
     // A handoff during the permission prompt can retire the original sender.
-    if (active.peer === peer)
-      await sender.replaceTrack(replacement).catch(() => {
+    if (peer && active.peer === peer) {
+      try {
+        if (!sender) throw new Error('Video sender unavailable')
+        await sender.replaceTrack(replacement)
+      } catch {
         if (active !== session || active.peer !== peer) return
-        recordError(active, failure.flip)
+        recordError(active, reason)
         retry(active, peer)
-      })
+      }
+    }
   } catch {
     replacement?.stop()
     if (active === session) {
-      recordError(active, failure.flip)
-      end('Camera switch failed. Choose a lens and start again.')
+      recordError(active, reason)
+      requireCameraTap(active)
     }
   } finally {
     active.flipping = false
     if (active === session) {
-      cameraStatus(active)
-      if (!active.peer) {
+      resumePreview()
+      if (!active.needsTap && active.room && !active.peer) {
         clearTimeout(active.retry)
         publish(active)
       }
@@ -396,37 +606,46 @@ el('flip').onclick = async () => {
   }
 }
 
-el('mute').onclick = () => {
-  const track = session?.stream.getAudioTracks()[0]
-  if (!track) return
-  track.enabled = !track.enabled
-  session.log.event(track.enabled ? 'unmute' : 'mute', { reason: 2 })
-  el('mute').textContent = track.enabled ? 'Mute mic' : 'Unmute mic'
-}
+el('mute').onclick = async () => {
+  const active = session
+  if (!active?.stream) return
 
-for (const button of document.querySelectorAll('[data-diagnostics]')) {
-  button.onclick = async () => {
-    button.disabled = true
+  const track = active.stream.getAudioTracks()[0]
+  if (!track) {
+    el('mute').disabled = true
     try {
-      const count = await downloadDiagnostics()
-      notify(count ? 'Saved ' + count + ' diagnostic events.' : 'No diagnostic events yet.')
-    } catch {
-      notify('Could not save diagnostics. Check browser download permissions.')
+      await openMic(active)
     } finally {
-      button.disabled = false
+      if (active === session) el('mute').disabled = false
     }
+    return
   }
+
+  track.enabled = !track.enabled
+  active.log.event(track.enabled ? 'unmute' : 'mute', { reason: 2 })
+  micButton(track.enabled ? 'Mute mic' : 'Unmute mic')
 }
 
 for (const button of document.querySelectorAll('[data-copy]')) {
+  const input = button.parentElement.querySelector('input')
+  if (input) input.onclick = () => input.select()
+
   button.onclick = async () => {
-    const value = links[button.dataset.copy]
+    const field = button.dataset.copy
+    const value = links[field]
     if (!value) return
     try {
       await navigator.clipboard.writeText(value)
-      notify('Copied to clipboard')
+      if (links[field] !== value) return
+      clearTimeout(button.timer)
+      button.textContent = 'Copied'
+      button.timer = setTimeout(() => (button.textContent = 'Copy code'), 1600)
     } catch {
-      window.prompt('Copy this private link or code', value)
+      if (links[field] !== value) return
+      if (!input) return window.prompt('Copy the meeting code', value)
+      input.focus()
+      input.select()
+      notify('Use Copy on the selected code.', true)
     }
   }
 }
@@ -450,7 +669,6 @@ if (location.pathname === '/meetings/') {
   if (key) {
     history.replaceState(null, '', location.pathname)
     el('key').value = key
-    el('access').querySelector('summary').textContent = 'Server access key ready · Diagnostics'
   }
 }
 
@@ -460,10 +678,10 @@ if (location.hash || location.pathname.split('/')[2]) {
   try {
     const room = parseInvite(location.href)
     el('inviteId').textContent = room.id
-    links.link = invite(room, origin)
+    links.code = meetingCode(room)
   } catch {
     el('inviteId').textContent = 'Incomplete invitation'
-    el('invite').querySelector('p').textContent = 'Ask the sender for a new private meeting link.'
+    el('invite').querySelector('p').textContent = 'Ask the sender for a new meeting code.'
     el('invite').querySelector('button').hidden = true
   }
 }

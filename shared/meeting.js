@@ -42,7 +42,7 @@ export function parseInvite(raw, defaultServer = '') {
     viewToken = hash.get('view')
     operatorToken = hash.get('operator')
   } else {
-    if (!defaultServer) throw new Error('Paste a full link or set the server in Settings before entering a meeting code.')
+    if (!defaultServer) throw new Error('Set the server in Settings before entering a meeting code.')
     origin = serverAddress(defaultServer)
     const fields = value.split('.')
     if (fields.length > 3) throw new Error('Check the meeting code.')
@@ -50,7 +50,7 @@ export function parseInvite(raw, defaultServer = '') {
   }
 
   if (!meetingId.test(id) || !credential.test(viewToken) || (operatorToken != null && !credential.test(operatorToken))) {
-    throw new Error('Incomplete invitation. Copy the full link or private code from the phone.')
+    throw new Error('Incomplete invitation. Copy the meeting code from the phone.')
   }
 
   return { origin, id, viewToken, operatorToken }
@@ -58,6 +58,17 @@ export function parseInvite(raw, defaultServer = '') {
 
 export function meetingCode(room) {
   return [room.id, room.viewToken, room.operatorToken].filter(Boolean).join('.')
+}
+
+// A board can pair without a saved server. URL.origin normalizes the host to ASCII.
+export function boardCode(room, origin = room.origin) {
+  const { id, deviceToken } = room
+  if (typeof id !== 'string' || !meetingId.test(id) || typeof deviceToken !== 'string' || !credential.test(deviceToken)) {
+    throw new Error('A board code needs the meeting ID and device credential.')
+  }
+
+  const encoded = btoa(serverAddress(origin)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+  return `tilto1.${encoded}.${id}.${deviceToken}`
 }
 
 export async function api(url, method, data, token, signal) {
@@ -80,7 +91,7 @@ export async function api(url, method, data, token, signal) {
     const messages = {
       401: 'Check the access key or ask for a new invitation.',
       403: 'Access denied. Check the key and server settings.',
-      404: 'Meeting unavailable. Copy a fresh link from the phone.',
+      404: 'Meeting unavailable. Copy a fresh code from the phone.',
       409: 'Waiting for the camera…',
       410: 'This meeting has ended.',
       429: 'Too many requests. Try again shortly.',

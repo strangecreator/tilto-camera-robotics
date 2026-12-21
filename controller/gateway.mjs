@@ -4,26 +4,28 @@ import { createInterface } from 'node:readline/promises'
 
 import WebSocket from 'ws'
 
-import { pairing, Simulation, Session } from './src/session.mjs'
+import { pairing } from './src/pairing.mjs'
+import { Simulation, Session } from './src/session.mjs'
 
 async function readPairing() {
-  if (process.env.TILTO_DEVICE_URL) {
-    const link = process.env.TILTO_DEVICE_URL
+  const saved = process.env.TILTO_BOARD_CODE || process.env.TILTO_DEVICE_URL
+  if (saved) {
+    delete process.env.TILTO_BOARD_CODE
     delete process.env.TILTO_DEVICE_URL
-    return pairing(link)
+    return pairing(saved)
   }
 
-  if (!process.stdin.isTTY) throw Error('Use an interactive terminal or provide TILTO_DEVICE_URL')
+  if (!process.stdin.isTTY) throw Error('Use an interactive terminal or provide TILTO_BOARD_CODE.')
   const output = new Writable({
     write(_chunk, _encoding, done) {
       done()
     }
   })
   const prompt = createInterface({ input: process.stdin, output, terminal: true, historySize: 0 })
-  process.stdout.write('Paste the private device link (hidden) and press Enter. ')
+  process.stdout.write('Paste the private board code or device link (hidden) and press Enter. ')
 
   try {
-    return pairing((await prompt.question('')).trim())
+    return pairing(await prompt.question(''))
   } finally {
     console.log()
     prompt.close()
@@ -70,7 +72,7 @@ async function main() {
     if (failed) process.exitCode = 1
   }
 
-  ws.on('error', () => finish('Control socket failed. Check the pairing URL, certificate and server.'))
+  ws.on('error', () => finish('Control socket failed. Check the board code, certificate and server.'))
   ws.on('close', (code) => finish('Control connection closed (' + code + ').', code !== 1000))
   process.once('SIGINT', () => finish('Stopped by local operator.', false))
   process.once('SIGTERM', () => finish('Controller shutdown.', false))

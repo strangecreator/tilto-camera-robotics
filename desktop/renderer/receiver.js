@@ -58,7 +58,7 @@ function leave(reason = '') {
   el('id').textContent = ''
   el('update').disabled = false
   connection('Offline')
-  standby('Waiting for a camera', 'Start a meeting on the phone and paste its link in the panel.')
+  standby('Waiting for a camera', 'Start a meeting on the phone and paste its code in the panel.')
   message(reason)
 }
 

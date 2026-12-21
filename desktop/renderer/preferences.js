@@ -96,6 +96,7 @@ export function preferences(arm, applied, message) {
     el('settings').title = open ? 'Back to meeting' : 'Settings'
 
     if (open) {
+      el('settingsBody').scrollTop = 0
       for (const key of fields) {
         const prop = typeof defaults[key] === 'boolean' ? 'checked' : 'value'
         el(key)[prop] = key === 'feed' ? updateDirectory() : settings[key]

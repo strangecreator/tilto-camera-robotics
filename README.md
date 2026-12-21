@@ -12,7 +12,7 @@ Phone browser ──── WebRTC ────► Linux relay ──── WebRT
 Arm gateway ◄────── WSS ─────► Linux relay ◄────── WSS ──► Tilto desktop
 ```
 
-One phone publishes per meeting. An operator can steer a paired arm while other viewers use independent view-only links.
+One phone publishes per meeting. The meeting code gives the operator the picture, audio and access to a paired arm.
 Video and audio flow from the phone to the viewers. There is no return audio, recording or Zoom account dependency.
 The current USB gateway runs alongside the calibrated Mac station. The device protocol is ready for a Wi-Fi controller implementation.
 
@@ -21,13 +21,12 @@ The current USB gateway runs alongside the calibrated Mac station. The device pr
 1. Open `/meetings/` on the phone in a browser with camera access. For a private relay, enter the **Server access key**
    from your administrator. Choose a camera, resolution and microphone setting. Select **Start meeting** and allow capture.
    Keep the page in the foreground.
-2. Select **Copy link** and send the invitation privately to the operator. **Copy view-only link** is for observers.
-   The short ID labels a meeting. **Copy code** includes the private credentials and works with a saved meeting server.
-3. Open the Tilto desktop app on macOS, Windows or Linux. Paste the invitation and select **Join**.
-   The full link supplies the meeting address. Audio volume, sensitivity, display and server settings are behind the sliders icon.
-4. To add control, use **Pair the arm → Copy pairing link** on the phone and enter that link into the
-   [device gateway](controller/README.md). The camera works independently of pairing.
-5. On the receiver, compare **Raw** and **Steady**. The initial steady setting uses 90% strength, 180 ms smoothing and
+2. Select **Copy code** beside **Meeting code**. Send this code privately to the operator.
+3. In Tilto on macOS, Windows or Linux, paste the code and select **Join**. The **Meeting server** in Settings
+   must match the phone website. Older invitations with the server address still work.
+4. To add control, use **Copy code** beside **Arm board code**. Paste it into the
+   [device gateway](controller/README.md) prompt. This code includes the relay address. The camera works independently of pairing.
+5. On the receiver, compare **None** and **Steady**. The initial steady setting uses 90% strength, 180 ms smoothing and
    7% crop on each edge. A larger crop gives the filter more room to move. A smaller crop keeps more of the picture.
 6. Stop movement before leaving. **Leave** disconnects one viewer. **End meeting** on the phone ends the session for everyone.
 
@@ -35,6 +34,16 @@ The filter estimates horizontal and vertical displacement from local image patch
 It follows sustained pans and returns toward center on low-detail frames. It does not correct rotational shake, motion blur or rolling shutter.
 To compare settings on the actual device, frame a textured stationary background and compare short movements with each setting.
 For a first camera test the phone alone is enough. Perform motion checks with a simulator before supervised hardware operation.
+
+### Phone controls
+
+The browser requests camera and microphone access separately. If the microphone fails, video continues.
+Use **Retry mic** after checking the microphone permission for this site and for the browser in system settings.
+Starting with **Microphone** unchecked defers the first audio request until **Unmute mic**.
+
+The phone requests a screen wake lock during capture and releases it when the meeting ends.
+After the page returns to the foreground, it checks preview, capture and encoding for 2.5 seconds.
+If every available rate is at most 2 fps, it reopens the same camera once. Tap the preview if the phone asks you to retry.
 
 ### Interrupted video
 
@@ -48,7 +57,8 @@ The [diagnostic guide](docs/diagnostics.md) explains how to compare the phone, r
 | --- | --- |
 | W / S, A / D | Move forward or backward and slide left or right |
 | Shift + W / S | Raise or lower the camera |
-| Drag on the picture or select Look | Aim the camera |
+| Drag on the picture | Aim the camera |
+| Look | Capture the pointer for continuous mouse aiming. Esc releases it and stops motion |
 | Left / right arrow | Roll |
 | Wheel or zoom buttons | Change the local view |
 | Return to start / R | Move to the calibrated meeting pose using the nearest equivalent J6 angle |
@@ -81,8 +91,8 @@ npm start --prefix desktop
 node controller/gateway.mjs --simulate
 ```
 
-Open [the transmitter](http://127.0.0.1:8080/meetings/) on the same computer. Use a webcam and paste the device link
-into the simulator terminal. Join with the operator link in the desktop app. The simulator makes no USB connection.
+Open [the transmitter](http://127.0.0.1:8080/meetings/) on the same computer. Paste the arm board code into the simulator terminal.
+In the desktop app, set **Meeting server** to `http://127.0.0.1:8080` and join with the meeting code. The simulator uses no USB connection.
 For a separate phone, use a [public HTTPS deployment](deploy/README.md).
 
 ## Repository map
