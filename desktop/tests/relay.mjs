@@ -308,6 +308,56 @@ async function checkSparseVideo(page) {
   assert.match(await page.locator('#videoHint').textContent(), /phone.*preview/)
 }
 
+async function checkOrbit(page) {
+  const canvas = page.locator('#armCanvas')
+  await canvas.scrollIntoViewIfNeeded()
+  await page.waitForSelector('#armCanvas[data-rendered="true"]')
+  await page.waitForSelector('#returnHome:enabled')
+  await page.evaluate(() => {
+    window.controlSocket.addEventListener('message', event => {
+      const state = JSON.parse(event.data)
+      if (state.type === 'state') window.armFrame = state
+    })
+  })
+  await page.waitForFunction(() => window.armFrame?.active && window.armFrame.simulated)
+
+  const { x, y, width, height } = await canvas.boundingBox()
+  const start = await page.evaluate(() => window.sent.length)
+  await page.mouse.move(x + width * 0.4, y + height * 0.5)
+  await page.mouse.down()
+  await page.mouse.move(x + width * 0.7, y + height * 0.6, { steps: 8 })
+  await page.mouse.up()
+
+  // Include the first heartbeat after pointer release, when buffered mouse deltas would be sent.
+  const end = await page.evaluate(() => window.sent.length)
+  await page.waitForFunction(n => window.sent.length > n, end)
+  const inputs = await page.evaluate(n => window.sent.slice(n), start)
+  assert(inputs.every(p => !p.keys.length && p.dx === 0 && p.dy === 0 && !p.joint && !p.action && !p.look))
+  assert(await page.locator('#returnHome').isEnabled())
+}
+
+async function checkArmPosition(page, moved) {
+  // Sample the frame and displayed coordinates together while the arm is still moving.
+  const pose = await page.evaluate(() => {
+    const text = id => document.getElementById(id).textContent
+    return {
+      source: text('armSource'),
+      delta: ['armX', 'armY', 'armZ'].map(text),
+      height: document.querySelector('#armHeight span').textContent,
+      gap: text('armGap'),
+      frame: window.armFrame
+    }
+  })
+
+  assert.equal(pose.source, 'Simulated')
+  assert.equal(pose.frame.active, true)
+  assert.deepEqual(pose.delta, pose.frame.delta.map(value => String(Math.round(value)).replace('-', '−')))
+  assert.equal(pose.height, '◂ ' + Math.round(pose.frame.height) + ' mm')
+  assert.match(pose.gap, /^-?\d+$/)
+  if (moved) assert(Number(pose.delta[0]) > 0)
+  else assert.deepEqual(pose.delta, ['0', '0', '0'])
+}
+
 async function exercise(page, invite, phone, server, control) {
   page.setDefaultTimeout(10000)
   await page.waitForLoadState('load')
@@ -394,14 +444,18 @@ async function exercise(page, invite, phone, server, control) {
   await page.locator('#torque').click()
   await page.waitForFunction(() => document.querySelector('#torque').getAttribute('aria-checked') === 'true')
 
+  await checkOrbit(page)
+  await checkArmPosition(page, false)
   const before = await page.locator('#location').textContent()
 
   await page.keyboard.down('KeyD')
-  await page.waitForFunction(old => document.querySelector('#location').textContent !== old, before)
+  await page.waitForFunction(old => window.armFrame.delta[0] > 2 && document.querySelector('#location').textContent !== old, before)
   await page.keyboard.up('KeyD')
+  await checkArmPosition(page, true)
   await page.locator('#returnHome').click()
   await page.waitForFunction(() => window.sent.some(input => input.action === 'reset'))
   await page.waitForFunction(old => document.querySelector('#location').textContent === old, before)
+  await checkArmPosition(page, false)
   assert(await page.evaluate(() => window.sent.every(input => input.speed <= 1 && input.path === 'best' && input.smooth)))
   await page.locator('#stop').click()
   await page.waitForFunction(() => document.querySelector('#stop').disabled)
@@ -527,6 +581,8 @@ async function checkPairing(page, code, device, control) {
   assert(await page.evaluate(() => window.activePeer === window.pairingPeer))
 
   await page.locator('#unpairArm').click()
+  assert.equal(await page.locator('#device').textContent(), 'Unpaired')
+  assert.equal(await page.locator('#armSource').textContent(), 'Preview')
   assert(await page.locator('#torque').isDisabled())
   assert(await field.isVisible())
   assert.equal(await page.locator('#connection').textContent(), 'Live')

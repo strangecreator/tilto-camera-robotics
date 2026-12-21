@@ -1,6 +1,18 @@
 {
   "receiver": [
     {
+      "version": "0.1.10",
+      "files": [
+        {
+          "name": "Tilto-0.1.10.asar",
+          "os": "update",
+          "arch": "universal",
+          "bytes": 6659605,
+          "sha256": "57f6e3ad8cfe3fe3729b4ba5da1765b2566b84172eb01ad22fbe6866d4e050aa"
+        }
+      ]
+    },
+    {
       "version": "0.1.9",
       "files": [
         {

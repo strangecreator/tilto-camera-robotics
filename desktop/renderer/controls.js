@@ -26,7 +26,7 @@ export function confirmAction(title, text, label, action) {
   el('back').focus()
 }
 
-export function controls(settings, output, videoReady, showMessage, log, unpair) {
+export function controls(settings, output, videoReady, showMessage, log, unpair, showArm) {
   let socket,
     retry,
     last,
@@ -144,6 +144,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair)
     for (const button of document.querySelectorAll('[data-motion]')) button.disabled = !drive
     if (!state && el('question').open) el('question').close()
     paint(state, drive)
+    showArm(state, !el('unpairArm').hidden)
   }
 
   function disconnect() {

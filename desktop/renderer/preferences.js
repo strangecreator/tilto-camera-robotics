@@ -3,6 +3,7 @@ import { serverAddress } from '/shared/meeting.js'
 import deployment from './deployment.json' with { type: 'json' }
 
 export const defaults = {
+  armSide: 'right',
   speed: 1,
   steady: 'steady',
   strength: 90,

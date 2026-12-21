@@ -1,4 +1,5 @@
 import { controls } from './controls.js'
+import { setupArmView } from './arm-view.js'
 import { el, track } from './instruments.js'
 import { videoOutput } from './stabilizer.js'
 import { subscription } from './subscription.js'
@@ -42,13 +43,15 @@ const output = videoOutput(video, el('frame'), stage, settings, (now, size, fps,
   el('tracking').textContent = locked ? 'Tracking' : 'Low detail'
 })
 
+const showArm = setupArmView(settings, () => save(message))
 const arm = controls(
   settings,
   output,
   () => !!call?.fresh(),
   message,
   (name, data) => diagnostics?.event(name, data),
-  unpair
+  unpair,
+  showArm
 )
 
 function showCodes() {

@@ -163,11 +163,69 @@ async function checkPairing(page, url) {
   await page.locator('#link').clear()
 }
 
+async function armSide(page, side) {
+  const parent = side === 'left' ? '#armLeft' : '#controls'
+  await page.locator(parent + ' > #armView #armCanvas').scrollIntoViewIfNeeded()
+  const canvas = page.locator(parent + ' > #armView #armCanvas[data-rendered="true"]')
+  await canvas.waitFor({ state: 'visible', timeout: 10000 })
+  assert.equal(await page.locator('#armView').count(), 1)
+  const destination = side === 'left' ? 'right' : 'left'
+  assert.equal(await page.locator('#moveArmView').getAttribute('aria-label'), 'Move arm view to ' + destination + ' panel')
+  assert(await page.locator('#armSpace').evaluate(c => c.width > 0 && c.height > 0))
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tilto.receiver.v1')).armSide), side)
+
+  if (side === 'right') {
+    const order = '#controls > section:has(#device) + #armView + section:has(#returnHome)'
+    assert.equal(await page.locator(order).count(), 1, 'Arm preview belongs between Arm and Motion')
+  }
+}
+
+async function moveArmView(page, side) {
+  const view = await page.locator('#armView').elementHandle()
+  await page.locator('#moveArmView').click()
+  await armSide(page, side)
+  assert(await view.evaluate(node => node === document.getElementById('armView')))
+  await view.dispose()
+}
+
+async function checkArmView(page) {
+  await armSide(page, 'right')
+  const canvas = page.locator('#armCanvas')
+  await canvas.scrollIntoViewIfNeeded()
+  const snapshot = async () => {
+    await page.mouse.move(0, 0)
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    return canvas.screenshot({ animations: 'disabled' })
+  }
+
+  const before = await snapshot()
+  const joints = page.locator('#joints output')
+  const angles = await joints.allTextContents()
+  const settings = await page.evaluate(() => localStorage.getItem('tilto.receiver.v1'))
+
+  const { x, y, width, height } = await canvas.boundingBox()
+  await page.mouse.move(x + width * 0.4, y + height * 0.5)
+  await page.mouse.down()
+  await page.mouse.move(x + width * 0.7, y + height * 0.6, { steps: 8 })
+  await page.mouse.up()
+  assert(!before.equals(await snapshot()), 'Dragging should rotate the preview')
+  assert.deepEqual(await joints.allTextContents(), angles)
+
+  await canvas.dblclick()
+  assert(before.equals(await snapshot()), 'Double-click should restore the original view')
+
+  assert.deepEqual(await joints.allTextContents(), angles)
+  assert.equal(await page.evaluate(() => localStorage.getItem('tilto.receiver.v1')), settings)
+  assert(await page.locator('#torque').isDisabled())
+  await moveArmView(page, 'left')
+}
+
 async function exercise(url, calls) {
   const { instance, page } = await start()
 
   try {
     await preferences(page, url)
+    await checkArmView(page)
     await checkPairing(page, url)
     assert.deepEqual(calls, ['/updates/latest.json'])
     calls.length = 0
@@ -206,7 +264,7 @@ async function exercise(url, calls) {
   }
 }
 
-async function verifyLaunch(url) {
+async function verifyLaunch(url, side) {
   const { instance, page } = await start()
 
   try {
@@ -214,6 +272,9 @@ async function verifyLaunch(url) {
 
     const result = await page.evaluate(async () => (await fetch('/receiver/installed.json')).json())
     assert.deepEqual(result, { activated: true })
+    await armSide(page, side)
+    if (side === 'left') await moveArmView(page, 'right')
+
     await page.locator('#settings').click()
     assert.equal(await page.locator('#server').inputValue(), url)
     assert.equal(await page.locator('#feed').inputValue(), url + '/updates/')
@@ -244,10 +305,10 @@ try {
 
   const url = 'http://127.0.0.1:' + server.address().port
   await exercise(url, calls)
-  await verifyLaunch(url)
-  await verifyLaunch(url)
+  await verifyLaunch(url, 'left')
+  await verifyLaunch(url, 'right')
 
-  console.log('PASS isolated renderer, loopback request, update cancellation, signed install, activation and persistence')
+  console.log('PASS isolated renderer, arm preview and placement, loopback request, update cancellation, signed install, activation and persistence')
 } finally {
   server.close()
   await rm(root, { recursive: true, force: true, maxRetries: 5 })

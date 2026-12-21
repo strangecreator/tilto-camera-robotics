@@ -724,3 +724,140 @@ h1 {
   z-index: 3;
   background: var(--panel);
 }
+
+/* The model keeps its own camera and never overlays the video. */
+body:has(#armLeft:not([hidden])) {
+  grid-template-columns: clamp(240px, 25vw, 460px) minmax(0, 1fr) clamp(342px, 27vw, 400px);
+}
+#armLeft {
+  min-width: 0;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+}
+#armView {
+  scroll-margin-top: 145px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding-top: 10px;
+}
+#armLeft #armView {
+  height: 100vh;
+  border-bottom: 0;
+  padding-block: 0 22px;
+}
+#armLeft .row {
+  min-height: 64px;
+}
+#moveArmView {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--mint);
+  margin-right: -5px;
+}
+#moveArmView:hover {
+  background: #203633;
+}
+#armLeft #moveArmView svg {
+  transform: scaleX(-1);
+}
+#armSource,
+#armReadings,
+#armHeight {
+  color: var(--dim);
+  font: 11px var(--mono);
+  white-space: nowrap;
+}
+#armSource {
+  font-size: 12px;
+}
+#armViewport {
+  position: relative;
+  height: clamp(185px, 25vh, 270px);
+  margin: 3px 0 10px;
+}
+#armLeft #armViewport {
+  flex: 1;
+  min-height: 0;
+  margin-bottom: 18px;
+}
+#armSpace {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+#armCanvas {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+#armView.stale #armViewport,
+#armView.stale #armReadings {
+  opacity: 0.55;
+}
+#armCanvas:active {
+  cursor: grabbing;
+}
+#armHeight {
+  position: absolute;
+  inset: 9% auto 9% 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #ffdea6;
+  pointer-events: none;
+}
+#armLeft #armHeight {
+  top: 18%;
+  bottom: 18%;
+}
+#armHeight i {
+  height: 1px;
+  width: 5px;
+  background: currentColor;
+  opacity: 0.4;
+}
+#armHeight i:nth-of-type(5n + 1) {
+  width: 10px;
+  opacity: 0.8;
+}
+#armHeight span {
+  position: absolute;
+  transform: translateY(-50%);
+  left: 13px;
+}
+#armReadings {
+  display: flex;
+  gap: 5px 8px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  line-height: 1.5;
+}
+#armReadings b {
+  font-weight: 500;
+  color: var(--mint);
+}
+#armReadings .warn,
+#armSource.warn {
+  color: #ffbf91;
+}
+#armLeft #armReadings {
+  font-size: 12px;
+}
+@media (max-width: 1280px) {
+  #armLeft #armReadings {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 12px;
+  }
+}

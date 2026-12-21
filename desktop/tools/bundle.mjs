@@ -1,3 +1,5 @@
+import './arm-library.mjs'
+
 import { join } from 'node:path'
 import { cp, mkdir, rm, stat, writeFile } from 'node:fs/promises'
 

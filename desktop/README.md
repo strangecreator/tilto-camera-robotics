@@ -18,9 +18,26 @@ A temporary video interruption pauses motion. Select **Acquire** again after the
 If Tilto Board disconnects, ask for its new **Control code** and choose **Pair arm** in the current call.
 The meeting code remains valid until the meeting ends. For connection issues see [meeting diagnostics](../docs/diagnostics.md).
 
+## Arm view
+
+The white model starts between **Arm** and **Motion**. The arrow beside **Arm view** moves it to a separate left panel and back.
+The app remembers the side. Drag the model to orbit and double-click to reset the viewing angle. Both gestures affect only the model.
+
+**Preview** shows the starting pose. **Live** follows the six joint angles measured by the Board.
+**Simulated** identifies the software gateway. **Last pose** marks the last reading during a telemetry gap.
+
+The gold scale shows camera height. ΔX, ΔY and ΔZ show displacement from the start in millimetres.
+GAP estimates the smallest clearance above the table using the calibrated moving parts and phone dimensions.
+The mint cone shows camera direction. The XYZ indicator follows your view. The grid lies on the tabletop with lines every 50 mm
+and heavier lines every 200 mm. It thins out near edge-on views. The highlighted mounting edge sits 58 mm behind the base axis.
+
+The WebGL 2 renderer uses the full 103-part Variant E model from the movement demo.
+It draws the seven rigid bodies on demand. A software view draws simpler shapes from the same joint data when WebGL 2 is unavailable.
+The model is stored locally with its [source notices](renderer/model/NOTICE.txt).
+
 ## Run locally
 
-Install Node.js 24 and npm. Run these commands from `desktop/` with the adjacent `shared/` directory available.
+Install Node.js 24 and npm. Run these commands from `desktop/` with the adjacent `shared/` and `controller/` directories available.
 
 ```sh
 npm ci
@@ -32,6 +49,11 @@ npm start
 The first launch downloads Electron. The smoke test opens three short-lived windows with an isolated profile, a temporary
 update key and a loopback server. It checks update cancellation, verification, installation and the first two launches.
 It uses only local resources and leaves the arm idle. On Linux, use a graphical session that supports sandboxed Chromium.
+The install step copies Three.js and its license into the local renderer for offline use.
+After a Board geometry change, run `node tools/arm-geometry.mjs` to refresh the joint axes and bounds.
+To regenerate the meshes, run `node tools/arm-mesh.mjs <movement-html>` with a standalone movement demo containing the matching
+Variant E parts. The extractor checks each part against the Board geometry. Run `npm test` to verify both assets.
+
 For a local call, start the [relay](../server/README.md), open its phone page and paste the invitation into Tilto.
 For hardware-free control tests, use the [simulated gateway](../controller/README.md).
 

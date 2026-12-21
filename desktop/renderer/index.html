@@ -10,6 +10,7 @@
     <script type="module" src="receiver.js"></script>
   </head>
   <body>
+    <div id="armLeft" hidden></div>
     <main id="stage" aria-label="Camera view. Drag to aim and scroll to zoom.">
       <div id="frame"><video id="video" playsinline autoplay muted></video></div>
       <div id="idle">
@@ -85,7 +86,30 @@
           </div>
           <p id="armStatus" role="status" hidden></p>
         </section>
-        <section>
+        <section id="armView" aria-labelledby="armHeading">
+          <div class="row">
+            <h2 id="armHeading">Arm view</h2>
+            <span id="armSource">Preview</span>
+            <button type="button" id="moveArmView" aria-label="Move arm view to left panel" title="Move arm view to left panel">
+              <svg width="22" height="20" viewBox="0 0 22 20" fill="none" stroke="currentColor" stroke-width="1.6"
+                   stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+                <path d="M9 3 2 10l7 7M2 10h18" />
+              </svg>
+            </button>
+          </div>
+          <div id="armViewport">
+            <canvas id="armSpace" aria-hidden="true"></canvas>
+            <canvas id="armCanvas" aria-label="3D arm model" title="Drag to orbit · Double-click to reset the view"></canvas>
+            <div id="armHeight" aria-label="Camera height"><span></span></div>
+          </div>
+          <div id="armReadings">
+            <span>ΔX <b id="armX"></b></span>
+            <span>ΔY <b id="armY"></b></span>
+            <span>ΔZ <b id="armZ"></b> mm</span>
+            <span title="Estimated clearance between the moving arm and the table">GAP <b id="armGap"></b> mm</span>
+          </div>
+        </section>
+        <section id="motion">
           <div class="row">
             <h2>Motion</h2>
             <button
