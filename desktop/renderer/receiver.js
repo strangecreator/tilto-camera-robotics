@@ -323,7 +323,7 @@ el('update').onclick = async () => {
   installing = el('update').disabled = el('join').disabled = false
   el('update').textContent = 'Update'
 }
-el('version').textContent = desktop ? 'Tilto ' + desktop.version : 'Browser receiver'
+el('version').textContent = desktop ? 'TILTO ' + desktop.version : 'Browser receiver'
 el('check').hidden = !desktop
 el('feed').disabled = !desktop
 sliders()

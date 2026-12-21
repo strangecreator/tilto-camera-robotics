@@ -59,6 +59,18 @@ Builds use an ad hoc macOS signature and an unsigned Windows executable for inte
 For public deployment, configure Developer ID signing, hardened runtime and notarization on macOS, and Authenticode signing on Windows.
 Use protected release jobs for those identities. The update signing key below is independent of operating system signatures.
 
+## Brand assets
+
+The website and the receiver use the same [TILTO artwork](../shared/brand/).
+The horizontal and square vectors use the Lagoon geometry with the interface palette.
+Both the hexagon and the CAMERA ROBOTICS line use the mint accent `#99EFD5`.
+The arm uses `#0D1918` and the wordmark uses `#F0F5EF`. The light variant in the repository header uses a darker subtitle.
+The Crystal artwork appears only while the camera is idle, with a green tint applied in CSS.
+
+After changing the square vector or the [macOS tile](build/icon.svg), run `node tools/build-icons.mjs` from `desktop/`
+with librsvg’s `rsvg-convert` on the path. Commit the generated PNGs alongside the vectors.
+Signed updates refresh the interface. Rebuild the platform packages to replace an installed launcher icon.
+
 ## Set up the publisher
 
 Each desktop package includes a public Ed25519 verification key in `shell/publisher.pub`.

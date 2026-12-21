@@ -1,0 +1,13 @@
+{
+  "name": "TILTO Camera Robotics",
+  "short_name": "TILTO",
+  "start_url": "/meetings/",
+  "scope": "/",
+  "display": "browser",
+  "background_color": "#0c1918",
+  "theme_color": "#0c1918",
+  "icons": [
+    { "src": "/shared/brand/tilto-symbol.png?v=mint", "sizes": "512x512", "type": "image/png" },
+    { "src": "/shared/brand/tilto-symbol.svg?v=mint", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

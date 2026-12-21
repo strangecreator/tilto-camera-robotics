@@ -31,6 +31,13 @@ async function localAddress() {
   return address
 }
 
+async function checkBrand(page) {
+  const logo = page.getByRole('img', { name: 'TILTO Camera Robotics' })
+  assert.equal(await logo.isVisible(), true)
+  assert.equal(await logo.getAttribute('src'), '/shared/brand/tilto-horizontal.svg?v=mint')
+  await page.evaluate(() => Promise.all(Array.from(document.images, image => image.decode())))
+}
+
 async function startPhone(page, server) {
   // Keep the private invite in this test page instead of overwriting the user's clipboard.
   await page.addInitScript(() => {
@@ -38,6 +45,7 @@ async function startPhone(page, server) {
   })
 
   await page.goto(server + '/meetings/')
+  await checkBrand(page)
   await page.locator('#start').click()
   await page.waitForSelector('#live', { timeout: 15000 })
 
@@ -61,6 +69,7 @@ async function exercise(page, invite) {
     }
   })
 
+  await checkBrand(page)
   await page.locator('#link').fill(invite)
   await page.locator('#join').click()
   await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Live')
@@ -74,6 +83,7 @@ async function exercise(page, invite) {
       received.some(item => item.kind === 'audio' && item.totalSamplesReceived > 0 && item.totalAudioEnergy > 0)
   })
 
+  assert.equal(await page.locator('#idle .emblem').isVisible(), false)
   await page.locator('#torque').click()
   await page.waitForFunction(() => document.querySelector('#torque').getAttribute('aria-checked') === 'true')
 

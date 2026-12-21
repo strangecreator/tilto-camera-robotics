@@ -21,6 +21,7 @@ const nextVersion = '999.0.0'
 
 async function prepare() {
   await mkdir(project)
+  await cp('build/icon.png', join(project, 'build/icon.png'))
   await cp('package.json', join(project, 'package.json'))
   await cp('shell', join(project, 'shell'), { recursive: true })
   await cp('renderer', join(project, 'renderer'), { recursive: true })

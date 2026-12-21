@@ -68,8 +68,8 @@ function handleUpdates(store, version) {
     try {
       const answer = await dialog.showMessageBox(window, {
         type: 'question',
-        message: `Install Tilto ${manifest.version}?`,
-        detail: `Download from ${new URL(url).origin} and restart Tilto. This closes the current meeting.`,
+        message: `Install TILTO ${manifest.version}?`,
+        detail: `Download from ${new URL(url).origin} and restart TILTO. This closes the current meeting.`,
         buttons: ['Install and restart', 'Cancel'],
         defaultId: 1,
         cancelId: 1
@@ -117,8 +117,13 @@ async function start() {
 
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu))
 
+  if (app.dock && !app.isPackaged) {
+    app.dock.setIcon(path.join(__dirname, '../build/icon.png'))
+  }
+
   window = new BrowserWindow({
-    title: 'Tilto',
+    title: 'TILTO',
+    icon: path.join(roots.shared, 'brand', 'tilto-symbol.png'),
     width: 1400,
     height: 900,
     minWidth: 1000,
@@ -165,7 +170,7 @@ if (app.requestSingleInstanceLock()) {
   app.on('window-all-closed', () => app.quit())
 
   app.whenReady().then(start).catch(async error => {
-    await dialog.showMessageBox({ type: 'error', message: 'Tilto could not start', detail: error.message })
+    await dialog.showMessageBox({ type: 'error', message: 'TILTO could not start', detail: error.message })
     app.quit()
   })
 } else {

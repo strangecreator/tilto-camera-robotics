@@ -5,25 +5,26 @@
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
     <meta name="theme-color" content="#0c1918" />
-    <title>Tilto · Meetings</title>
-    <link rel="icon" href="/shared/brand.svg" />
+    <title>TILTO · Meetings</title>
+    <link rel="icon" type="image/png" sizes="512x512" href="/shared/brand/tilto-symbol.png?v=mint" />
+    <link rel="icon" type="image/svg+xml" sizes="any" href="/shared/brand/tilto-symbol.svg?v=mint" />
+    <link rel="apple-touch-icon" href="/shared/brand/tilto-symbol.png?v=mint" />
+    <link rel="manifest" href="/meetings/manifest.json" />
     <link rel="stylesheet" href="/site.css" />
     <script type="module" src="/meetings/camera.js"></script>
   </head>
   <body class="phone">
     <header>
-      <a class="wordmark" href="/"><img src="/shared/brand.svg" alt="" />Tilto</a>
+      <a class="wordmark" href="/">
+        <img src="/shared/brand/tilto-horizontal.svg?v=mint" width="156" height="52" alt="TILTO Camera Robotics" />
+      </a>
       <div class="signal" id="status">Meetings</div>
     </header>
     <main id="capture">
       <section class="view">
         <video id="local" playsinline muted autoplay></video>
         <div id="placeholder">
-          <svg viewBox="0 0 64 64" aria-hidden="true">
-            <path d="M19 11h-8v8m34-8h8v8m0 26v8h-8m-26 0h-8v-8" />
-            <circle cx="32" cy="32" r="12" />
-            <circle cx="32" cy="32" r="4" />
-          </svg>
+          <img src="/shared/brand/tilto-crystal.png" width="120" height="120" alt="" />
           <span id="hint">Camera off</span>
         </div>
         <div class="tools" hidden id="tools">
@@ -65,7 +66,7 @@
         <small>MEETING ID</small>
         <h1 id="room"></h1>
         <p>
-          Copy the private link or code into Tilto to watch and control the paired arm. The ID alone identifies the meeting.
+          Copy the private link or code into TILTO to watch and control the paired arm. The ID alone identifies the meeting.
         </p>
         <div class="actions">
           <button data-copy="link" class="primary">Copy link</button>
@@ -83,7 +84,7 @@
     <section id="invite" hidden>
       <small>MEETING INVITATION</small>
       <h1 id="inviteId"></h1>
-      <p>Open Tilto on your computer. Paste this invitation in the meeting field and select Join.</p>
+      <p>Open TILTO on your computer. Paste this invitation in the meeting field and select Join.</p>
       <button class="primary" data-copy="link">Copy invitation</button>
     </section>
     <p id="notice" role="status"></p>

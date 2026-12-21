@@ -29,7 +29,6 @@ a {
   text-decoration: none;
 }
 header,
-.wordmark,
 .primary,
 .quiet,
 footer,
@@ -45,13 +44,15 @@ header {
   border-bottom: 1px solid var(--line);
 }
 .wordmark {
-  font-size: 27px;
-  font-weight: 650;
-  letter-spacing: -1.35px;
-  gap: 8px;
+  margin-left: -5px;
 }
 .wordmark img {
-  width: 33px;
+  display: block;
+  width: 174px;
+  height: auto;
+}
+.phone .wordmark img {
+  width: 150px;
 }
 .quiet {
   gap: 10px;
@@ -227,11 +228,11 @@ video {
   color: var(--dim);
   font-size: 14px;
 }
-#placeholder svg {
-  fill: none;
-  stroke-width: 2;
-  stroke: var(--mint);
-  width: 64px;
+#placeholder img {
+  display: block;
+  width: clamp(80px, 13svh, 132px);
+  height: auto;
+  filter: hue-rotate(-24deg) brightness(1.13) drop-shadow(0 10px 24px #03151280);
 }
 .tools {
   position: absolute;
@@ -323,6 +324,10 @@ details p {
   .phone header {
     height: 66px;
   }
+  .wordmark img,
+  .phone .wordmark img {
+    width: clamp(114px, 36vw, 138px);
+  }
   .home main,
   .phone main {
     grid-template-columns: 100%;
@@ -366,6 +371,9 @@ details p {
   }
   .phone header {
     height: 48px;
+  }
+  .phone .wordmark img {
+    width: 108px;
   }
   .phone .view {
     position: sticky;
