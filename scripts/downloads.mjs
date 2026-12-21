@@ -1,9 +1,10 @@
 import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 
-const release = /^Tilto-(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}$/
+const release = /^Tilto-(Board-)?((?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2})$/
 const root = join(import.meta.dirname, '..')
 const update = 'Tilto-0.1.1.asar'
 const updateHash = 'a2572da82b878397c3047be74d7e917eee35ccdb4f19d661188308ed6fd83f35'
@@ -38,13 +39,19 @@ async function installers(directory, version, board) {
   const entries = new Set(await readdir(directory))
   const lines = (await readFile(join(directory, 'SHA256SUMS'), 'utf8')).split(/\r?\n/)
   const hashes = lines.map(line => line.match(/^([a-f0-9]{64}) +\*?(.+)$/))
+  const targets = platforms(board)
   const files = []
 
+  const available = new Set([...entries, ...hashes.map(match => match?.[2])])
+  const includes = start => [...targets.keys()].some(suffix => available.has(start + suffix))
+  const revised = board && includes(prefix + 'r2-')
+  if (revised && includes(prefix)) throw new Error('Mixed Board package revisions for ' + version)
+
   // Only inspect the exact installer names for this product and release.
-  for (const [suffix, [os, arch]] of platforms(board)) {
-    const name = prefix + suffix
+  for (const [suffix, [os, arch]] of targets) {
+    const name = prefix + (revised ? 'r2-' : '') + suffix
+    if (!available.has(name)) continue
     const sums = hashes.filter(match => match?.[2] === name)
-    if (!entries.has(name) && !sums.length) continue
     if (sums.length !== 1) throw new Error('Expected exactly one checksum for ' + name)
 
     files.push(await verify(directory, name, os, arch, sums[0][1]))
@@ -53,41 +60,68 @@ async function installers(directory, version, board) {
   return { version, files }
 }
 
-export async function releases(directory, feed) {
+function history(product, entries) {
+  const versions = new Map()
+  for (const entry of entries) {
+    const previous = versions.get(entry.version)
+    if (previous && !isDeepStrictEqual(previous, entry)) {
+      // A new packaging revision supersedes the original across all platforms.
+      const revised = file => file.name.startsWith('Tilto-Board-' + entry.version + '-r2-')
+      const replaces = name => entry.files.some(file => file.name.replace('-r2-', '-') === name)
+      if (product !== 'Board' || !entry.files.every(revised) || !previous.files.every(file => replaces(file.name))) {
+        throw new Error('Conflicting ' + product + ' packages for ' + entry.version)
+      }
+    }
+
+    versions.set(entry.version, entry)
+  }
+
+  return [...versions.values()].sort((a, b) => b.version.localeCompare(a.version, 'en', { numeric: true }))
+}
+
+export async function releases(directory, feed, { product, previous = {} } = {}) {
+  if (product !== undefined && !['receiver', 'board'].includes(product)) throw new Error('Choose receiver or board.')
   const receiver = []
   const board = []
   const entries = await readdir(directory, { withFileTypes: true })
 
   for (const entry of entries) {
-    if (!entry.isDirectory() || !release.test(entry.name)) continue
-    const version = entry.name.slice('Tilto-'.length)
-    if (version === '0.1.1') continue
-
+    const match = entry.name.match(release)
+    if (!entry.isDirectory() || !match) continue
+    const [, standaloneBoard, version] = match
     const folder = join(directory, entry.name)
-    receiver.push(await installers(folder, version, false))
-    if ((await readdir(folder)).includes('Board')) {
-      const path = join(folder, 'Board')
-      if (!(await lstat(path)).isDirectory()) throw new Error('Expected a Board directory for ' + version)
-      board.push(await installers(path, version, true))
+
+    if (standaloneBoard) {
+      if (product !== 'receiver') board.push(await installers(folder, version, true))
+      continue
     }
+
+    if (product !== 'board' && version !== '0.1.1') receiver.push(await installers(folder, version, false))
   }
 
-  if (!receiver.length) throw new Error('Select the outputs folder containing the Tilto releases.')
-  if (feed) {
+  if (!receiver.length && !board.length) throw new Error('Select the outputs folder containing the Tilto releases.')
+  if (feed && receiver.length) {
     // The only published 0.1.1 artifact was an update. Its original installer was a local test build.
     const file = await verify(feed, update, 'update', 'universal', updateHash)
     receiver.push({ version: '0.1.1', files: [file] })
   }
 
-  const newest = (a, b) => b.version.localeCompare(a.version, 'en', { numeric: true })
-  return { receiver: receiver.sort(newest), board: board.sort(newest) }
+  return {
+    receiver: history('Receiver', [...(previous.receiver ?? []), ...receiver]),
+    board: history('Board', [...(previous.board ?? []), ...board])
+  }
 }
 
 if (import.meta.main) {
-  if (process.argv.length !== 3) throw new Error('Usage: node scripts/downloads.mjs ../outputs')
-  const manifest = await releases(process.argv[2], join(root, 'desktop/update-feed'))
+  const [, , directory, product] = process.argv
+  if (!directory || process.argv.length > 4) throw new Error('Usage: node scripts/downloads.mjs ../outputs [receiver|board]')
 
   const downloads = join(root, 'site/downloads')
+  const catalog = join(downloads, 'releases.json')
+  const previous = product ? JSON.parse(await readFile(catalog, 'utf8')) : {}
+  const feed = product ? undefined : join(root, 'desktop/update-feed')
+  const manifest = await releases(directory, feed, { product, previous })
+
   await mkdir(downloads, { recursive: true })
-  await writeFile(join(downloads, 'releases.json'), JSON.stringify(manifest, null, 2) + '\n')
+  await writeFile(catalog, JSON.stringify(manifest, null, 2) + '\n')
 }

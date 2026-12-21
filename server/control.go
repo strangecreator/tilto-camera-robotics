@@ -15,6 +15,7 @@ import (
 type client struct {
 	room, role    string
 	operatorToken string
+	timing        *controlTiming
 	out           chan message
 	ended         chan websocket.CloseError
 	stop          context.CancelFunc
@@ -47,6 +48,9 @@ func (c *client) send(b []byte) {
 }
 
 func (c *client) presence(online bool) {
+	if c.timing != nil {
+		c.timing.presence(online, time.Now())
+	}
 	if online {
 		c.send([]byte(`{"type":"presence","online":true}`))
 	} else {
@@ -55,7 +59,7 @@ func (c *client) presence(online bool) {
 	}
 }
 
-func (c *client) ping(ctx context.Context, conn *websocket.Conn) {
+func (c *client) ping(ctx context.Context, conn *websocket.Conn, m *room) {
 	defer c.stop()
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
@@ -73,6 +77,9 @@ func (c *client) ping(ctx context.Context, conn *websocket.Conn) {
 					c.event("no_ping_reply")
 				}
 				return
+			}
+			if c.timing != nil {
+				m.reportControl(c, false)
 			}
 		}
 	}
@@ -175,6 +182,7 @@ func (m *room) attachControl(c *client, key string) string {
 	}
 
 	m.operator = c
+	c.timing = &controlTiming{since: time.Now()}
 	c.presence(!m.mediaPaused)
 	if !m.mediaPaused {
 		m.device.presence(true)
@@ -212,14 +220,14 @@ func (c *client) grant(ctx context.Context, conn *websocket.Conn) error {
 }
 
 // Pairing and presence messages originate only at the relay.
-func controlFrame(data []byte) []byte {
+func controlFrame(data []byte) ([]byte, map[string]json.RawMessage) {
 	message, ok := fields(data)
 	var kind string
 	if !ok || json.Unmarshal(message["type"], &kind) != nil {
-		return nil
+		return nil, nil
 	}
 	if kind == "" || kind == "auth" || kind == "presence" || kind == "paired" {
-		return nil
+		return nil, nil
 	}
 
 	// Older clients may send 1.5×. Keep the control session alive at 1×.
@@ -227,17 +235,17 @@ func controlFrame(data []byte) []byte {
 		var speed float64
 		if json.Unmarshal(raw, &speed) != nil || speed < 0.1 {
 			if string(message["action"]) != `"stop"` {
-				return nil
+				return nil, nil
 			}
-			return []byte(`{"type":"input","action":"stop"}`)
+			return []byte(`{"type":"input","action":"stop"}`), message
 		}
 		if speed > 1 {
 			message["speed"] = json.RawMessage("1")
 			capped, _ := json.Marshal(message)
-			return capped
+			return capped, message
 		}
 	}
-	return data
+	return data, message
 }
 
 func (m *room) setMediaPausedLocked(paused bool) {
@@ -301,6 +309,8 @@ func (s *relay) control(w http.ResponseWriter, r *http.Request) {
 	defer c.event("close")
 	if c.role == "device" {
 		defer c.event("revoked")
+	} else {
+		defer m.reportControl(c, true)
 	}
 	defer m.detachControl(c)
 
@@ -312,7 +322,7 @@ func (s *relay) control(w http.ResponseWriter, r *http.Request) {
 		c.event("paired")
 	}
 
-	go c.ping(ctx, conn)
+	go c.ping(ctx, conn, m)
 	go c.write(ctx, conn)
 	limit := rate.NewLimiter(120, 50)
 	for {
@@ -321,7 +331,8 @@ func (s *relay) control(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if data = controlFrame(data); kind != websocket.MessageText || !limit.Allow() || data == nil {
+		data, message := controlFrame(data)
+		if kind != websocket.MessageText || !limit.Allow() || data == nil {
 			c.event("invalid_input")
 			// Revoke access before waiting for a misbehaving peer to acknowledge the close.
 			m.detachControl(c)
@@ -332,6 +343,7 @@ func (s *relay) control(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		if *slot == c && *peer != nil && !m.mediaPaused {
 			(*peer).send(data)
+			m.operator.timing.add(c == m.device, message, time.Now())
 		}
 		m.mu.Unlock()
 	}

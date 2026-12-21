@@ -162,3 +162,51 @@ test('release requires local permission, stationary motors and explicit action',
   free.input(20, { action: 'release' })
   assert.deepEqual(free.writes, [{ op: 'release', supported: true, frame: 1, ids: [1, 2, 3, 4, 5, 6] }])
 })
+
+test('acquisition and active control expire at 500 ms even with fresh servo feedback', () => {
+  for (const active of [false, true]) {
+    const { session, device, writes, input } = station()
+    input(20, { action: 'acquire' })
+    device.observe(frame({ frame: 2, owned: true, enabled: active, engaging: !active }), 320)
+    session.advance(519, 0.02)
+    const before = session.report(519)
+    assert.equal(before.active, active)
+    assert.equal(before.arming, !active)
+    assert.equal(before.signalExpired, false)
+
+    session.advance(520, 0.02)
+    const after = session.report(520)
+    assert.equal(after.signalExpired, true)
+    assert.equal(after.arming, false)
+    assert.equal(after.active, false)
+    assert.equal(after.engaged, 6)
+    assert.deepEqual(
+      writes.map((row) => row.op),
+      ['enable', 'stop']
+    )
+  }
+})
+
+test('a denied acquire or local station stop keeps its own reason across an input gap', () => {
+  for (const denied of [true, false]) {
+    const { session, device, writes, input } = station(frame({ active: denied }))
+    input(20, { action: 'acquire' })
+    if (!denied) {
+      device.observe(frame({ frame: 2, owned: true, enabled: true }), 40)
+      device.observe(frame({ frame: 3, enabled: false }), 50)
+    }
+
+    const reason = session.report(60).status
+    assert.match(reason, denied ? /Check pose/ : /Station stopped/)
+    device.observe(frame({ frame: 4 }), 370)
+    session.advance(600, 0.02)
+    assert.equal(session.report(600).status, reason)
+    input(630, { action: 'stop' })
+    assert.equal(session.report(640).status, reason)
+    assert.equal(session.report(640).signalExpired, false)
+    assert.deepEqual(
+      writes.map((row) => row.op),
+      denied ? [] : ['enable', 'stop']
+    )
+  }
+})

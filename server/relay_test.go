@@ -348,7 +348,7 @@ func TestControlFramesAreUnambiguous(t *testing.T) {
 		`{"type":"paired","type":"input"}`,
 		`{"type":"input","\u0074ype":"paired"}`,
 	} {
-		if controlFrame([]byte(data)) != nil {
+		if frame, _ := controlFrame([]byte(data)); frame != nil {
 			t.Fatal("Accepted a client-supplied relay message")
 		}
 	}

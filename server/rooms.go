@@ -136,6 +136,7 @@ func (s *relay) create(w http.ResponseWriter, r *http.Request) {
 		keys: keys, trace: token(8), created: now, idleSince: now, mediaPaused: true,
 		viewers: make(map[*webrtc.PeerConnection]bool),
 		reports: map[string]*rate.Limiter{
+			"device":    rate.NewLimiter(boardReportsPerSecond, boardReportsPerSecond),
 			"publish":   rate.NewLimiter(2, 8),
 			"subscribe": rate.NewLimiter(rate.Limit(2*s.cfg.maxViews), 8*s.cfg.maxViews),
 		},

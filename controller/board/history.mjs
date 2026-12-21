@@ -5,7 +5,8 @@ import { mkdirSync, createWriteStream } from 'node:fs'
 export function startLog(directory, onError) {
   mkdirSync(directory, { recursive: true, mode: 0o700 })
   const id = new Date().toISOString().replaceAll(':', '-') + '-' + randomUUID().slice(0, 8)
-  let stream,
+  let files = [],
+    stream,
     size = 0,
     index = 0,
     failed = false
@@ -14,7 +15,9 @@ export function startLog(directory, onError) {
     stream?.end()
     size = 0
     const name = id + '-board-' + String(index++).padStart(3, '0') + '.jsonl'
-    stream = createWriteStream(join(directory, name), { flags: 'wx', mode: 0o600 })
+    const path = join(directory, name)
+    files.push(path)
+    stream = createWriteStream(path, { flags: 'wx', mode: 0o600 })
     stream.once('error', () => {
       failed = true
       onError()
@@ -32,9 +35,18 @@ export function startLog(directory, onError) {
   }
 
   function close() {
-    if (!stream || failed) return
-    return new Promise((resolve) => stream.end(resolve))
+    const last = stream
+    stream = undefined
+    files = []
+    if (!last || failed) return
+    return new Promise((resolve) => last.end(resolve))
   }
 
-  return { record, close }
+  return {
+    record,
+    close,
+    get files() {
+      return files
+    }
+  }
 }

@@ -1,0 +1,42 @@
+{
+  "events": [
+    "acquisition", "delay", "startup", "scan", "ports", "scan_failed", "invalid", "connect", "station_ready", "station_exit",
+    "station_stderr", "verified", "relay_open", "relay_closed", "paired", "copied", "presence", "state",
+    "input", "ignored_sequence", "expired_input", "control_expired", "stop", "disconnect", "exit",
+    "invalid_settings", "feed_changed", "update_check", "update_checked", "update_check_failed",
+    "update_approved", "update_cancelled", "update_staged", "update_failed",
+    "start", "connected", "sample", "request", "confirmed", "unconfirmed", "cancelled", "readback",
+    "thermal", "edge", "packet", "fault", "closed", "skipped"
+  ],
+  "fields": [
+    "revision", "owned", "returnOffer", "stepMs", "feedbackAge", "buffered", "counts", "busy", "blocked", "returning",
+    "version", "platform", "arch", "testOnly", "count", "compatible", "simulated", "release", "code", "reason",
+    "closeCode", "type", "available", "online", "operator", "engaged", "moving", "arming", "active", "signalExpired",
+    "notice", "seq", "tick", "age", "gap", "keys", "dx", "dy", "speed", "action", "joint", "look", "turn",
+    "joints", "target", "mode", "source", "connected", "temperatureWindowSeconds", "frame", "positions", "goals",
+    "volts", "temp", "torque", "status", "errors", "alarm", "checkingJoint", "request", "before", "after",
+    "speed_fraction", "confirmed", "cancelled", "unconfirmed", "verification", "readback", "travel", "op", "pos",
+    "id", "lo", "hi", "goal", "offset", "error", "current", "load", "minV", "maxV", "maxC", "unload", "speedReg",
+    "accReg", "torqueReg", "phase", "dps", "multiTurn", "fault", "faultKind", "ack_error", "checking", "torqueUnknown",
+    "packet", "operation", "address", "expectedBytes", "receivedBytes", "truncated", "sdkCode", "wrongId", "bytes",
+    "thermal", "limit", "peak", "samples", "elapsedMs", "event", "edge", "edges", "category", "previous", "eMax",
+    "min", "max", "entries", "closed", "writes", "attemptedWrites", "last", "observed", "1", "2", "3", "4", "5", "6"
+  ],
+  "values": [
+    "", "win32", "darwin", "linux", "ia32", "x64", "arm64", "arm", "test", "usb", "servo", "packet", "timeout",
+    "code", "busy", "ended", "invalid", "network", "protocol", "port", "station", "runtime", "station_timeout",
+    "feedback", "backpressure", "suspended", "internal", "local", "quit", "cancelled", "error", "Error", "TypeError",
+    "KeyW", "KeyS", "KeyA", "KeyD", "ArrowLeft", "ArrowRight", "PanRight", "PanLeft", "TiltUp", "TiltDown",
+    "ShiftLeft", "ShiftRight", "stop", "hold", "release", "acquire", "reset", "mark", "glide", "turn", "capture",
+    "goal", "return_hold", "max_speed", "ack", "next scan", "read", "write", "scan", "readback", "wrong ID",
+    "framing", "length", "partial", "checksum", "transport", "servo status", "checking", "cleared", "confirmed",
+    "interrupted", "clear", "enter", "deeper", "change", "servo_high", "servo_low", "e_rounding", "e_cable",
+    "Acquire arrived too late. Select Acquire to retry.",
+    "Control paused · input delayed. Select Acquire to resume.", "Invalid control input", "Stopped", "In control",
+    "Holding", "Torque off", "Waiting for station verification", "Check pose, clearance and local ownership",
+    "Checking six holds", "Stop and confirm support locally before release", "Check the measured hold",
+    "Station stopped. Check all six motors.", "Stale feedback", "Hold unconfirmed", "Joint limit",
+    "Station rejected a command. Check the local arm.", "Station offline or profile changed. Pair again.",
+    "Station alarm. Check the local arm.", "Another controller owns the arm.", "Set a mark first", "J6 turn exceeds remaining servo travel", "other"
+  ]
+}

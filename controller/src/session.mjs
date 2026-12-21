@@ -8,6 +8,7 @@ export { pairing } from './pairing.mjs'
 const actions = new Set(['', 'stop', 'hold', 'release', 'acquire', 'reset', 'mark', 'glide', 'turn'])
 const valid = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi
 const inputAge = 500
+const expiryNotice = 'Control paused · input delayed. Select Acquire to resume.'
 
 export function validate(data, limits) {
   const {
@@ -92,7 +93,8 @@ export class Simulation {
 
 export class Session {
   present = false
-  deadline = 0
+  watchdog = null
+  lastInputAt = null
   sequence = -1
   serial = randomInt(1, 2 ** 32)
   events = new Map()
@@ -103,12 +105,28 @@ export class Session {
     this.device = device
   }
 
+  get controlling() {
+    return !!(this.device.active || this.device.arming)
+  }
+
+  timing({ seq, tick, action }, sent, now) {
+    return {
+      seq,
+      tick,
+      action,
+      age: sent === undefined ? null : Math.round(now - sent),
+      gap: this.lastInputAt === null ? null : Math.round(now - this.lastInputAt),
+      arming: !!this.device.arming,
+      active: this.device.active
+    }
+  }
+
   stop(notice = '') {
     this.record('stop', { notice })
     this.device.stop()
     this.events.clear()
     this.notice = notice
-    this.deadline = 0
+    this.watchdog = null
   }
 
   receive(data, now) {
@@ -117,33 +135,91 @@ export class Session {
       this.present = data.online === true
       this.record('presence', { online: this.present })
       this.sequence = -1
+      this.lastInputAt = null
       this.device.planner.mark = null
       return
     }
 
     if (!this.present) return
-    if (data?.type === 'input' && data.action === 'stop') return this.stop('Stopped')
+    if (data?.type === 'input' && data.action === 'stop') {
+      // The receiver can echo Stop after observing a station stop or timeout.
+      const cause = !this.controlling && (this.device.notice || this.notice)
+      return this.stop(cause || 'Stopped')
+    }
 
     // Echo a recent telemetry tick so network delay is measurable with a
     // single monotonic clock, even when the laptop clock differs from ours.
-    this.expire(now)
     const input = validate(data, this.device.limits)
     if (!input) return this.stop('Invalid control input')
-    if (input.seq <= this.sequence) return this.record('ignored_sequence', { seq: input.seq })
-    this.sequence = input.seq
     const sent = this.events.get(input.tick)
-    if (sent === undefined || now - sent >= inputAge) return this.record('expired_input', { seq: input.seq })
+    this.expire(now)
+    if (input.seq <= this.sequence) return this.record('ignored_sequence', this.timing(input, sent, now))
+    this.sequence = input.seq
+    // Expiry revokes every outstanding tick, including one echoed in this packet.
+    if (!this.events.has(input.tick) || now - sent >= inputAge) {
+      if (input.action === 'acquire' && !this.controlling && this.notice !== expiryNotice && !this.device.notice) {
+        this.notice = 'Acquire arrived too late. Select Acquire to retry.'
+      }
+      return this.record('expired_input', this.timing(input, sent, now))
+    }
+
     const { seq, tick, keys, dx, dy, speed, action, joint, turn, look } = input
     const age = Math.round(now - sent)
-    this.record('input', { seq, tick, age, keys, dx, dy, speed, action, joint, look, turn: action === 'turn' ? turn : undefined })
+    this.record('input', {
+      seq,
+      tick,
+      age,
+      keys,
+      dx,
+      dy,
+      speed,
+      action,
+      joint,
+      look,
+      turn: action === 'turn' ? turn : undefined
+    })
 
-    this.deadline = sent + inputAge
-    if (input.action || input.joint || input.keys.length || input.dx || input.dy) this.notice = ''
+    this.lastInputAt = now
     this.device.command(input, now)
+    if (action === 'acquire') {
+      const d = this.device
+      const f = d.f
+      this.record('acquisition', {
+        seq,
+        tick,
+        age,
+        active: d.active,
+        arming: !!d.arming,
+        engaged: d.engaged,
+        moving: d.moving,
+        notice: d.notice,
+        frame: f?.frame,
+        feedbackAge: Number.isFinite(d.seen) ? Math.round(now - d.seen) : null,
+        counts: d.counts,
+        busy: !!f?.busy,
+        owned: !!f?.owned,
+        returning: !!f?.returning,
+        blocked: !!f?.startBlock,
+        returnOffer: !!f?.returnOffer,
+        alarm: !!f?.alarm,
+        thermal: f?.thermal?.length
+      })
+    }
+    // Holding torque alone does not grant remote control.
+    this.watchdog = this.controlling ? { seq, tick, action, sent } : null
+    if (this.controlling || action === 'release') this.notice = ''
   }
 
   expire(now) {
-    if (this.deadline && now >= this.deadline) this.stop('Control paused · signal expired')
+    if (!this.watchdog) return
+    if (!this.controlling) {
+      this.watchdog = null
+      return
+    }
+    if (now - this.watchdog.sent < inputAge) return
+
+    this.record('control_expired', this.timing(this.watchdog, this.watchdog.sent, now))
+    this.stop(expiryNotice)
   }
 
   advance(now, dt) {
@@ -158,6 +234,7 @@ export class Session {
     for (const [id, sent] of this.events) if (now - sent >= inputAge) this.events.delete(id)
     this.events.set(tick, now)
     const fallback = d.active ? 'In control' : d.engaged ? 'Holding' : 'Torque off'
+    const status = d.notice || this.notice || p.issue || fallback
 
     return {
       type: 'state',
@@ -167,10 +244,12 @@ export class Session {
       torque: d.engaged === 6,
       engaged: d.engaged,
       active: d.active,
+      arming: !!d.arming,
+      signalExpired: status === expiryNotice,
       marked: !!p.mark,
       moving: d.active && (p.moving || !!d.moving),
       canRelease: d.canRelease,
-      status: d.notice || this.notice || p.issue || fallback,
+      status,
       joints: d.joints,
       limits: d.limits,
       target: p.q,

@@ -24,7 +24,7 @@ const board = join(root, '.private/board.asar')
 const publisher = await readFile(join(shell, 'publisher.pub'))
 const manifest = JSON.parse(await readFile(join(root, '.private/feed/latest.json'), 'utf8'))
 const { version, productName, author, description, main } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
-const output = join(root, 'dist', version.replaceAll('.', ''))
+const output = join(root, 'dist', 'Tilto-Board-' + version)
 const prefix = 'Tilto-Board-' + version
 const installer = prefix + '-Setup.exe'
 const windows = Platform.WINDOWS
@@ -61,7 +61,11 @@ async function prepare({ appOutDir, arch, electronPlatformName }) {
   for (const file of ['publisher.pub', 'updates.cjs']) await copyFile(join(shell, file), join(resources, file))
   await copyFile(board, join(resources, 'board.asar'))
   validateArchive(await readFile(join(resources, 'board.asar')), manifest)
-  await cp(join(root, '.private/board', match), join(resources, 'station'), { recursive: true })
+  const station = join(root, '.private/board', match)
+  const adapter = JSON.parse(await readFile(join(station, 'adapter.json'), 'utf8'))
+  assert.deepEqual(Object.keys(adapter).sort(), ['pid_hex', 'serial_sha256', 'vid_hex'], 'Rebuild USB resources before publishing.')
+  assert.match(adapter.serial_sha256, /^[a-f0-9]{64}$/)
+  await cp(station, join(resources, 'station'), { recursive: true })
 }
 
 async function packageTarget(target) {

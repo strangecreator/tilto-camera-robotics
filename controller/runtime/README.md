@@ -1,7 +1,7 @@
 # Tilto Board USB runtime
 
-Each private build belongs to the original Variant E arm. The desktop app bundles its own Python interpreter, pySerial, station and matching hardware profile.
-The colleague needs the correct USB driver and permission to use the serial port.
+The desktop app bundles Python, pySerial, the station and a hardware profile for the calibrated Variant E arm.
+The host computer needs the USB driver and permission to use the serial port.
 
 | Build target | Device |
 | --- | --- |
@@ -24,12 +24,13 @@ Use `--target win32-x64` to prepare just the Windows x64 runtime. Repeat the fla
 
 The script checks the archive against the SHA-256 digest in export_station.py and prepares `controller/.private/board/<target>`.
 The Mac interpreters come from the original release. The other targets use the platform's CPython 3.12.14 distribution from uv.
-Each bundle contains adapter and calibration data. Share these builds only with the operator of this arm.
+The generated profile contains the USB vendor and product IDs, a SHA-256 digest of the adapter serial number and the motor calibration.
+The Linux Python library uses a portable prefix for its build metadata.
 
 ## Connection
 
 The desktop process runs board.py with `--list` for USB discovery. Matching devices with a missing, different or ambiguous serial stay disabled.
-Windows instance IDs can uppercase the same serial.
+Windows builds uppercase the serial before hashing during packaging and discovery. Linux and macOS use the exact serial.
 A matching serial still requires the station to validate the six servo identities and their saved encoder offsets before control.
 
 For a session, launch with `--port <device>` or `--preview` and an absolute `--logs` directory. Preview uses the station's mock bus.

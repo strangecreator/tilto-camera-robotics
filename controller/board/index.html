@@ -42,6 +42,7 @@
           <label for="code">Arm board code</label>
           <input id="code" type="password" placeholder="Paste from the phone" required autocomplete="off" maxlength="2048" />
           <p id="origin" hidden></p>
+          <p>Connecting sends control and motor diagnostics to the meeting server.</p>
         </div>
         <label id="permission"><input type="checkbox" id="release" /> Allow remote torque release</label>
         <button id="connect" class="mint" disabled>Connect</button>
@@ -81,7 +82,7 @@
     <section id="updates">
       <div class="row">
         <div>
-          <h2>Software updates</h2>
+          <h2>Board updates</h2>
           <p id="updateStatus" role="status"></p>
         </div>
         <button id="check" type="button">Check for updates</button>

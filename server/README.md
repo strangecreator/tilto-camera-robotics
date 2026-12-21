@@ -63,6 +63,7 @@ all published folders. Publish only trusted files, with no symlinks to private d
 | `GET /stream/v1/{id}/camera` | Viewer bearer | Read the publisher's camera setting |
 | `POST /stream/v1/{id}/publish/diagnostics` | Publisher bearer | Report camera capture and transmission events |
 | `POST /stream/v1/{id}/subscribe/diagnostics` | Viewer bearer | Report reception, decoding and display events |
+| `POST /control/v1/{id}/diagnostics` | Device bearer | Send Board events and USB motor diagnostics |
 | `GET /control/v1/{id}/device` | Device token | WebSocket upgrade for the controller gateway |
 | `GET /control/v1/{id}/operator` | Operator token | WebSocket upgrade for the desktop operator |
 
@@ -109,7 +110,7 @@ One publisher can supply several viewers. At 3 Mbps video plus 64 kbps audio, on
 
 ## Control
 
-Version 0.1.8 separates meeting access from arm control. Use a matching relay, board app and receiver for control.
+The relay handles meeting access and arm control separately. Board and Receiver follow independent release schedules and share the control protocol below.
 Each socket starts with a JSON text frame within four seconds. The relay reserves one exclusive slot per role.
 
 1. The board app connects to `/control/v1/{id}/device` and sends `{"type":"auth","token":"<deviceToken>"}`.
@@ -156,7 +157,7 @@ Expiration runs every ten seconds.
 
 ## Diagnostics
 
-Run `journalctl -u tilto --since "10 minutes ago" -o cat` on a systemd deployment. Group `Media`, `Control` and `Diagnostics` lines
+Run `journalctl -u tilto --since "10 minutes ago" -o cat` on a systemd deployment. Group `Media`, `Control`, `Board` and `Diagnostics` lines
 by their random `room` label. This label lasts through reconnects. A fresh publication gets a new `source` label.
 The control log includes `auth_start`, `open`, `paired`, `revoked` and `close` for the relevant socket role.
 Look for `auth_rejected`, `role_unavailable` and `pair_failed` when tracing failed connections. Logs use the random room label and omit credentials.
@@ -166,8 +167,16 @@ Every five seconds and at track end the relay reports video packets, RTP markers
 Zero counts during a blocked read indicate silence. Compare marker counts with client capture, encoding, decoding and rendering counters.
 The relay counts packet boundaries and cannot assess picture content.
 
-The client sends JSON with a random 12-digit hexadecimal `client`, a three-part numeric `version` and 1–15 `events` per request, up to 16 KiB.
+Board uses a separate HTTP channel from the control WebSocket. A device bearer is valid until the meeting ends,
+including after a socket disconnect. The relay accepts JSON or gzip, up to 32 KiB both on the wire and expanded,
+at up to ten requests per second per room. A report contains a 16-character hexadecimal `run` ID, a positive
+`batch` number and 1–160 events. Events carry `ms` (Unix milliseconds), `source` (`board` or `station`),
+`event` and `data`. The relay validates the [field names and enums](board_fields.json) before writing a
+`Board` journal line and returning HTTP 204. Deduplicate retries by room, run and batch.
+See [Board diagnostics](../docs/diagnostics.md#tilto-board) for timing, motor data and retention.
+
+The phone or receiver sends JSON with a random 12-digit hexadecimal `client`, a three-part numeric `version` and 1–15 `events` per request, up to 16 KiB.
 Each event carries Unix milliseconds in `time`, a positive `seq`, an allowed `event` name and optional integer measurements from `diagnostics.go`.
-Group retries by client and sequence. The relay writes only validated data, excluding raw requests, media, invites and motor commands.
+Group retries by client and sequence. These media reports exclude raw requests, media, invites and motor commands.
 Successful reports return HTTP 200. Limits are 30 reports/s globally (burst 90), 2/s per room for the publisher (burst 8) and a shared
 viewer budget of 2/s per configured viewer slot (burst 8 per slot).

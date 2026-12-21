@@ -43,6 +43,11 @@ export function bridge(device, { address, token }, { paired, ended, status, reco
   function tick() {
     try {
       const now = performance.now()
+      const stepMs = Math.round(now - last)
+      const feedbackAge = Number.isFinite(device.seen) ? Math.round(now - device.seen) : null
+      if (stepMs >= 100 || feedbackAge >= 150) {
+        record('delay', { stepMs, feedbackAge, buffered: socket.bufferedAmount, frame: device.f?.frame })
+      }
       session.advance(now, (now - last) / 1000)
       last = now
 
@@ -56,15 +61,38 @@ export function bridge(device, { address, token }, { paired, ended, status, reco
         socket.send(JSON.stringify(report))
       }
 
-      const { active, engaged, moving, simulated, joints, target, tick } = report
-      const state = { active, engaged, moving, simulated, operator: session.present }
+      const { active, arming, signalExpired, engaged, moving, simulated, joints, target, tick } = report
+      const state = {
+        active,
+        arming,
+        signalExpired,
+        engaged,
+        moving,
+        simulated,
+        operator: session.present,
+        notice: report.status
+      }
       const signature = JSON.stringify(state)
 
       if (signature !== previous || now >= sample) {
         previous = signature
         sample = now + (moving ? 100 : 1000)
-        record('state', { ...state, tick, joints, target })
-        status({ ...state, notice: report.status })
+        record('state', {
+          ...state,
+          tick,
+          joints,
+          target,
+          stepMs,
+          feedbackAge,
+          buffered: socket.bufferedAmount,
+          frame: device.f?.frame,
+          counts: device.counts,
+          blocked: device.f?.startBlock ? true : undefined,
+          busy: device.f?.busy,
+          returning: !!device.f?.returning,
+          alarm: !!device.f?.alarm
+        })
+        status(state)
       }
     } catch {
       finish('feedback')

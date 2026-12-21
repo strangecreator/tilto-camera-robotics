@@ -15,8 +15,7 @@
 .processor,
 .fixed,
 .metadata,
-.checksum,
-.buttons {
+.checksum {
   display: flex;
   align-items: center;
 }
@@ -35,8 +34,7 @@ h1 {
   font-weight: 570;
   letter-spacing: -0.047em;
 }
-h2,
-h3 {
+h2 {
   margin: 0;
   font-weight: 570;
   line-height: 1.15;
@@ -44,10 +42,6 @@ h3 {
 }
 h2 {
   font-size: clamp(25px, 2.3vw, 32px);
-}
-h3 {
-  font-size: 18px;
-  margin: 2px 0 10px;
 }
 .platforms {
   padding: 5px;
@@ -99,7 +93,8 @@ main svg {
   width: 21px;
   height: 21px;
 }
-.products {
+.products,
+#releases {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: clamp(18px, 2vw, 28px);
@@ -203,10 +198,6 @@ article {
   outline: 2px solid #1d5e51;
   outline-offset: -4px;
 }
-.action .download[aria-busy='true'] {
-  cursor: progress;
-  opacity: 0.65;
-}
 .processor,
 .fixed {
   position: relative;
@@ -285,7 +276,7 @@ article {
 #releases {
   margin: 48px 0 52px;
 }
-#archiveTitle {
+#releases h2 {
   font-size: 25px;
   margin-bottom: 20px;
 }
@@ -298,7 +289,7 @@ details:last-child {
 summary {
   list-style: none;
   display: grid;
-  grid-template-columns: 90px 1fr 22px;
+  grid-template-columns: 76px 1fr 22px;
   gap: 12px;
   cursor: pointer;
   align-items: center;
@@ -329,8 +320,8 @@ details[open] summary svg {
   transform: rotate(180deg);
 }
 .builds {
-  margin: 0 0 22px 102px;
-  padding: 20px 24px 12px;
+  margin: 0 0 16px;
+  padding: 6px 16px;
   background: #132320;
   border-radius: 14px;
 }
@@ -338,10 +329,13 @@ details[open] summary svg {
   display: grid;
   align-items: center;
   gap: 12px;
-  grid-template-columns: minmax(110px, 0.75fr) 2fr 95px 85px;
+  grid-template-columns: 1fr 1.5fr 58px 75px;
   min-height: 46px;
   border-top: 1px solid var(--line);
   font-size: 15px;
+}
+.build:first-child {
+  border-top: 0;
 }
 .build .download {
   font-size: 15px;
@@ -358,54 +352,11 @@ details[open] summary svg {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-dialog {
-  width: min(415px, 94vw);
-  color: inherit;
-  background: #122320;
-  padding: 28px;
-  border-radius: 20px;
-  border: 1px solid #426459;
-  box-shadow: 0 24px 70px #0008;
-}
-dialog::backdrop {
-  background: #020a09bd;
-  backdrop-filter: blur(5px);
-}
-dialog h2 {
-  font-size: 25px;
-}
-dialog p,
 .problem {
   font-size: 15px;
   margin: 12px 0 22px;
   max-width: none;
-}
-dialog label {
-  display: block;
-  font-size: 14px;
-  margin-bottom: 8px;
-}
-#key {
-  width: 100%;
-  background: #091513;
-}
-#keyError,
-.problem {
   color: #ffba97;
-}
-.buttons {
-  margin-top: 24px;
-  gap: 12px;
-}
-.buttons button {
-  flex: 1;
-  justify-content: center;
-  min-height: 50px;
-  font-size: 15px;
-  padding: 12px;
-}
-#unlock #cancel {
-  margin: 0;
 }
 .action:has(.fixed) {
   position: relative;
@@ -439,7 +390,8 @@ dialog label {
     gap: 22px;
     margin: 35px 0 24px;
   }
-  .products {
+  .products,
+  #releases {
     gap: 16px;
   }
   .info {
@@ -460,13 +412,17 @@ dialog label {
   .fixed {
     width: 46%;
   }
-  .builds {
-    margin-left: 0;
+  #releases h2 {
+    font-size: 22px;
   }
 }
 @media (max-width: 740px) {
-  .products {
+  .products,
+  #releases {
     grid-template-columns: 100%;
+    gap: 32px;
+  }
+  .products {
     gap: 24px;
   }
   .platforms {
@@ -510,6 +466,8 @@ dialog label {
   #releases {
     margin-top: 36px;
   }
+}
+@media (max-width: 1030px) {
   summary {
     grid-template-columns: 68px 1fr 16px;
     gap: 8px;
@@ -521,7 +479,7 @@ dialog label {
     font-size: 15px;
   }
   .builds {
-    padding: 18px 14px 10px;
+    padding: 6px 12px;
   }
   .build {
     grid-template-columns: minmax(68px, 0.8fr) 1.4fr 52px 32px;

@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { once } from 'node:events'
@@ -27,7 +28,21 @@ const next = signRelease('0.2.0', payload, privateKey, 'tilto-board')
 let app,
   downloads = 0
 
+const reports = []
 const server = createServer((request, response) => {
+  if (request.url === '/control/v1/testing-room/diagnostics') {
+    assert.equal(request.headers.authorization, 'Bearer ' + device)
+    const chunks = []
+    request.on('data', (chunk) => chunks.push(chunk))
+    request.on('end', () => {
+      const raw = Buffer.concat(chunks)
+      const body = (request.headers['content-encoding'] === 'gzip' ? gunzipSync(raw) : raw).toString()
+      assert(!body.includes(device) && !body.includes(grant))
+      reports.push(...JSON.parse(body).events)
+      response.writeHead(204).end()
+    })
+    return
+  }
   if (request.url === '/updates/board/latest.json') return response.end(JSON.stringify(next))
   if (request.url === '/updates/board/' + archiveName(next)) {
     downloads++
@@ -76,10 +91,14 @@ try {
   await cp('shell', join(root, 'shell'), { recursive: true })
   await cp('.private/board/' + target, join(root, '.private/board', target), { recursive: true })
   await writeFile(join(root, '.private/board.asar'), payload)
-  await writeFile(join(root, 'package.json'), JSON.stringify({ name: 'board-test', main: 'shell/launch.cjs', version: '0.1.0' }))
+  await writeFile(
+    join(root, 'package.json'),
+    JSON.stringify({ name: 'board-test', main: 'shell/launch.cjs', version: '0.1.0' })
+  )
 
   const page = await launch()
   await page.waitForSelector('#update:visible')
+  assert.equal(await page.textContent('#updateStatus'), 'Tilto Board ' + next.version + ' available')
   await page.click('#settings')
   assert.equal(await page.inputValue('#feed'), feed)
   assert(await page.isDisabled('#save'))
@@ -90,6 +109,7 @@ try {
   await page.fill('#code', code)
   await page.click('#connect')
   await page.waitForSelector('#connected')
+  assert.equal(await page.textContent('#title'), 'Simulator connected')
   assert((await page.inputValue('#control')).endsWith('.' + grant))
   assert(await page.isDisabled('#update'))
   const blocked = await page.evaluate(() => window.tiltoBoard.install('0.2.0'))
@@ -122,12 +142,25 @@ try {
 
   const logs = join(profile, 'logs')
   const events = []
-  for (const name of await readdir(logs)) {
+  assert(reports.some((item) => item.source === 'board' && item.event === 'paired'))
+  assert(reports.some((item) => item.source === 'station' && item.event === 'readback'))
+  assert(reports.some((item) => item.event === 'station_exit'))
+  for (const name of await readdir(logs, { recursive: true })) {
+    if (!name.endsWith('.jsonl')) continue
     const data = await readFile(join(logs, name), 'utf8')
     assert(!data.includes(grant) && !data.includes(device))
     for (const line of data.trim().split('\n')) events.push(JSON.parse(line).event)
   }
-  for (const name of ['startup', 'verified', 'paired', 'station_exit', 'update_cancelled', 'update_approved', 'update_staged', 'exit']) {
+  for (const name of [
+    'startup',
+    'verified',
+    'paired',
+    'station_exit',
+    'update_cancelled',
+    'update_approved',
+    'update_staged',
+    'exit'
+  ]) {
     assert(events.includes(name), 'Missing diagnostic ' + name)
   }
   console.log('Passed simulated board pairing, redacted logs, update interlock, cancellation, approval and restart.')

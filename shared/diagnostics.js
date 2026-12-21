@@ -3,7 +3,7 @@ import { mediaMetrics } from './metrics.js'
 
 export { downloadDiagnostics } from './history.js'
 
-const version = '0.1.8'
+const webVersion = '0.1.8'
 const fields = new Set(
   `
   width height captured encoded sent received decoded dropped rendered frozen keyframes packets
@@ -25,6 +25,7 @@ export function measurements(values) {
 }
 
 export function diagnostics(role, extra = () => ({})) {
+  const version = role === 'subscribe' ? globalThis.tiltoDesktop?.version || webVersion : webVersion
   const client = Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => byte.toString(16).padStart(2, '0')).join('')
   const started = performance.now()
   const pending = []

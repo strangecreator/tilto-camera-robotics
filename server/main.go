@@ -186,11 +186,15 @@ func (s *relay) routes() http.Handler {
 	mux.HandleFunc("GET /stream/v1/{id}/camera", s.camera)
 	const diagnostics = "POST /stream/v1/{id}/{role}/diagnostics"
 	mux.HandleFunc(diagnostics, s.diagnostics)
+	const boardDiagnostics = "POST /control/v1/{id}/diagnostics"
+	mux.HandleFunc(boardDiagnostics, s.boardDiagnostics)
 	mux.HandleFunc("GET /control/v1/{id}/{role}", s.control)
 
 	// Browser and desktop origins use the same check, including WebSocket upgrades.
 	handshakes := rate.NewLimiter(30, 60)
 	reports := rate.NewLimiter(30, 90)
+	boardRate := boardReportsPerSecond * s.cfg.maxRooms
+	boardReports := rate.NewLimiter(rate.Limit(boardRate), max(90, boardRate))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
@@ -217,8 +221,11 @@ func (s *relay) routes() http.Handler {
 
 		if r.Method != "GET" || strings.HasPrefix(r.URL.Path, "/control/") {
 			limiter := handshakes
-			if _, pattern := mux.Handler(r); pattern == diagnostics {
+			switch _, pattern := mux.Handler(r); pattern {
+			case diagnostics:
 				limiter = reports
+			case boardDiagnostics:
+				limiter = boardReports
 			}
 			if !limiter.Allow() {
 				fail(w, 429, "Too many requests")

@@ -1,11 +1,11 @@
 {
   "name": "@tilto/arm-gateway",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "private": true,
   "productName": "Tilto Board",
   "author": "Tilto Camera Robotics",
   "main": "shell/launch.cjs",
-  "description": "Variant E WebSocket bridge for the Tilto USB station and a memory-only simulator",
+  "description": "Connect a Tilto camera arm to Tilto Receiver over USB and the meeting network.",
   "engines": {
     "node": ">=22.12"
   },

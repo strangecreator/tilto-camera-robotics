@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 
 import { app, Menu, shell, ipcMain, clipboard, BrowserWindow, powerMonitor, powerSaveBlocker } from 'electron'
 
+import { reportBoard } from './diagnostics.mjs'
 import { startLog } from './history.mjs'
 import { pairing } from '../src/pairing.mjs'
 import { registerUpdates } from './updates.mjs'
@@ -40,6 +41,8 @@ let window,
   closing,
   quitting,
   failedLog = false
+const uploads = new Set()
+let build
 let ports = []
 let state = { phase: 'idle' }
 
@@ -69,7 +72,12 @@ function stop(reason = 'local', detail) {
   attempt.device?.close()
   attempt.abort.abort()
   if (attempt.awake !== undefined) powerSaveBlocker.stop(attempt.awake)
-  closing = Promise.resolve(attempt.station?.stop()).finally(() => {
+  closing = Promise.resolve(attempt.station?.stop()).finally(async () => {
+    // Seal the log segment before opening another meeting. Network retries never delay the USB stop.
+    await log.close()
+    const upload = attempt.report.close()
+    uploads.add(upload)
+    upload.finally(() => uploads.delete(upload))
     closing = null
     publish({ phase: 'idle', message })
   })
@@ -110,19 +118,19 @@ async function connect({ code, port, release }) {
     return publish({ phase: 'idle', message: messages[error] })
   }
 
-  const attempt = { abort: new AbortController() }
+  const attempt = { abort: new AbortController(), report: reportBoard(credentials, logs, log.files) }
   current = attempt
   const exited = (reason) => {
     if (attempt === current) void stop(reason)
   }
-  record('connect', { simulated, release: release === true })
+  record('connect', { ...build, simulated, release: release === true })
   publish({ phase: 'checking', simulated })
 
   try {
     attempt.awake = powerSaveBlocker.start('prevent-app-suspension')
     attempt.station = startBoard(resources, {
       port,
-      logs,
+      logs: attempt.report.directory,
       release: release === true,
       signal: attempt.abort.signal,
       record,
@@ -171,9 +179,18 @@ export async function boot({ store, release, feedAddress }) {
     failedLog = true
     publish(state)
   })
-  record('startup', { version: release.version, platform: process.platform, arch: process.arch, testOnly })
+  build = { version: release.version, platform: process.platform, arch: process.arch, testOnly }
+  record('startup', build)
 
-  installing = registerUpdates({ store, release, feedAddress, handle, record, busy: () => !!(current || closing || quitting), parent: () => window })
+  installing = registerUpdates({
+    store,
+    release,
+    feedAddress,
+    handle,
+    record,
+    busy: () => !!(current || closing || quitting),
+    parent: () => window
+  })
   handle('scan', scan)
   handle('inspect', (value) => {
     const row = lookup(value)
@@ -189,7 +206,9 @@ export async function boot({ store, release, feedAddress }) {
     return true
   })
 
-  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null)
+  Menu.setApplicationMenu(
+    process.platform === 'darwin' ? Menu.buildFromTemplate([{ role: 'appMenu' }, { role: 'editMenu' }]) : null
+  )
   window = new BrowserWindow({
     title: 'Tilto Board',
     width: 450,
@@ -232,6 +251,7 @@ export async function boot({ store, release, feedAddress }) {
     stop('quit').finally(async () => {
       record('exit')
       await log.close()
+      if (uploads.size) await Promise.race([Promise.all(uploads), new Promise((resolve) => setTimeout(resolve, 1800))])
       app.quit()
     })
   })

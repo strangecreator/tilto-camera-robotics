@@ -98,6 +98,90 @@ test('an expired heartbeat and a departed operator stop motion while six motors 
   assert.equal(s.report(804).moving, false)
 })
 
+test('idle heartbeats before Acquire, after Stop and after release never start a watchdog', () => {
+  const { s, d } = rig()
+  d.engaged = 6
+  let seq = 0
+  const send = (now, action = '') => s.receive({ type: 'input', seq: ++seq, tick: s.report(now).tick, action }, now)
+  const idle = (now, expected) => {
+    send(now)
+    s.advance(now + 600, 0.02)
+    const state = s.report(now + 600)
+    assert.equal(state.status, expected)
+    assert.equal(state.signalExpired, false)
+    assert.equal(state.active, false)
+  }
+
+  idle(10, 'Holding')
+  send(650, 'acquire')
+  send(700, 'stop')
+  idle(750, 'Stopped')
+  send(1400, 'release')
+  idle(1450, 'Torque off')
+})
+
+test('expiry revokes outstanding ticks and logs timing without retaining untrusted fields', () => {
+  const events = []
+  const s = new Session(new Simulation(), (event, data) => events.push({ event, ...data }))
+  s.receive({ type: 'presence', online: true }, 0)
+  const tick = s.report(30).tick
+  const input = { type: 'input', seq: 1, tick, action: 'acquire', token: 'private-test-field' }
+  s.receive(input, 120)
+  s.advance(529, 0.02)
+  const live = s.report(529)
+  assert.equal(live.active, true)
+
+  // The new tick is fresh but predates the stop at the exact 500 ms deadline.
+  s.receive({ ...input, seq: 2, tick: live.tick, action: 'reset' }, 530)
+  const expired = s.report(531)
+  assert.equal(expired.signalExpired, true)
+  assert.equal(expired.active, false)
+  assert.equal(expired.engaged, 6)
+  assert.deepEqual(
+    events.find((row) => row.event === 'control_expired'),
+    {
+      event: 'control_expired',
+      seq: 1,
+      tick,
+      action: 'acquire',
+      age: 500,
+      gap: 410,
+      arming: false,
+      active: true
+    }
+  )
+  assert.deepEqual(
+    events.find((row) => row.event === 'expired_input'),
+    {
+      event: 'expired_input',
+      seq: 2,
+      tick: live.tick,
+      action: 'reset',
+      age: 1,
+      gap: 410,
+      arming: false,
+      active: false
+    }
+  )
+  assert.ok(!JSON.stringify(events).includes(input.token))
+
+  // An echoed Stop must still revoke outstanding observations and preserve the explanation.
+  s.receive({ ...input, action: 'stop' }, 535)
+  s.receive({ ...input, seq: 3, tick: expired.tick }, 540)
+  assert.equal(s.report(540).status, expired.status)
+  s.receive({ ...input, seq: 4, tick: s.report(550).tick, action: '', keys: ['KeyW'] }, 551)
+  s.advance(1100, 0.02)
+  const still = s.report(1100)
+  assert.equal(still.active, false)
+  assert.deepEqual(still.joints, home)
+  assert.equal(still.signalExpired, true)
+  assert.equal(events.filter((row) => row.event === 'control_expired').length, 1)
+
+  s.receive({ ...input, seq: 5, tick: still.tick }, 1101)
+  assert.equal(s.report(1102).active, true)
+  assert.equal(s.report(1103).signalExpired, false)
+})
+
 test('A, D, W, S, lift, roll, drag and Look use the physical camera axes', () => {
   const run = (payload) => {
     const { send } = rig()
@@ -214,4 +298,26 @@ test('return to start checks the complete route and can be interrupted without r
   assert.equal(stopped.active, false)
   assert.equal(stopped.torque, true)
   assert.deepEqual(send().joints, moving.joints)
+})
+
+test('late Acquire stays idle and explains why through Stop, until a fresh request', () => {
+  const d = new Simulation()
+  const records = []
+  const s = new Session(d, (event, data) => records.push({ event, ...data }))
+  s.receive({ type: 'presence', online: true }, 0)
+  const input = { type: 'input', action: 'acquire', tick: s.report(10).tick, seq: 1 }
+  s.receive(input, 510)
+  assert.equal(d.active, false)
+  assert.equal(d.engaged, 0)
+  assert.match(s.report(511).status, /arrived too late/)
+  s.receive({ type: 'input', action: 'stop' }, 2510)
+  const held = s.report(2520)
+  assert.match(held.status, /arrived too late/)
+  assert.equal(held.signalExpired, false)
+  s.receive({ ...input, tick: held.tick, seq: 2 }, 2550)
+  assert.equal(d.active, true)
+  const acquired = records.filter((row) => row.event === 'acquisition')
+  assert.equal(acquired.length, 1)
+  assert.equal(acquired[0].age, 30)
+  assert.equal(acquired[0].active, true)
 })

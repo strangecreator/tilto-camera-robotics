@@ -13,13 +13,13 @@ USB arm ◄─► Tilto Board ◄─ WSS ─► Linux relay ◄──── WSS 
 ```
 
 One phone streams video and audio to the viewers. One operator at a time can control the arm.
-**Tilto Board** runs on the computer connected to the arm by USB. **Tilto** runs on the remote operator’s computer.
-Use version 0.1.8 of both apps with the matching relay. A camera-only meeting needs just the phone and receiver.
+**Tilto Board** runs on the computer connected to the arm by USB. **Tilto Receiver** runs on the remote operator’s computer.
+Receiver and Board update independently. A camera-only meeting needs just the phone and Receiver.
 
 ## Downloads
 
 Use [Downloads](site/downloads/index.html) at `/downloads/` for the latest desktop packages and earlier releases.
-Choose the operating system and processor for each computer. Tilto Board requires the server access key for the calibrated arm.
+Choose the operating system and processor for each computer. Both apps download directly. A private relay requires a key to start a meeting.
 See [publishing downloads](deploy/README.md#desktop-downloads) for the installer store and release catalog.
 
 ## Start a meeting
@@ -34,7 +34,7 @@ See [publishing downloads](deploy/README.md#desktop-downloads) for the installer
    from your administrator. Choose a camera, resolution and microphone setting. Select **Start meeting** and allow capture.
    Keep the page in the foreground.
 2. Select **Copy code** beside **Meeting code** and send it privately to the remote operator.
-3. At the arm, follow the [USB setup](controller/README.md#supervised-usb-operation) or choose **Test without USB** in Tilto Board.
+3. At the arm, follow the [USB setup](controller/README.md#supervised-usb-operation) or choose **Arm simulator** in Tilto Board.
    Paste the phone’s **Arm board code**, check the displayed server and select **Connect**. Keep this code local.
 4. In Tilto Board, select **Copy code** beside **Control code** and send it privately to the same operator.
    Keep Tilto Board open throughout the session.
@@ -47,7 +47,7 @@ See [publishing downloads](deploy/README.md#desktop-downloads) for the installer
    **Stop and disconnect** in Tilto Board revokes the control code. **End meeting** on the phone closes the session for everyone.
 
 When Tilto Board reconnects, send the new control code. The receiver can use **Pair arm** in the existing meeting.
-Try movement in **Test without USB** before supervised hardware operation.
+Try movement in **Arm simulator** before supervised hardware operation.
 
 ### Stabilization
 
@@ -75,7 +75,7 @@ If every available rate is at most 2 fps, it reopens the same camera once. Tap t
 
 A 650 ms gap pauses motion. Sparse frames remain visible under one steady notice.
 Three consecutive frames with gaps under 350 ms restore **Live**. If control was active, select **Acquire** to resume.
-The [diagnostic guide](docs/diagnostics.md) explains how to compare the phone, relay and receiver timelines.
+The [diagnostic guide](docs/diagnostics.md) explains how to compare the phone, relay, receiver, Board and USB station timelines.
 
 ### Operator controls
 

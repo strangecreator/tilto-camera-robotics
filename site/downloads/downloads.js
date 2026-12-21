@@ -2,23 +2,27 @@ const one = (selector) => document.querySelector(selector)
 const products = { receiver: 'Tilto Receiver', board: 'Tilto Board' }
 const systems = { win: 'Windows', mac: 'macOS', linux: 'Linux', update: 'Update only' }
 const switches = document.querySelectorAll('[data-os]')
-const dialog = one('dialog')
-const key = one('#key')
 const problem = one('.problem')
 const notes = {
-  '0.1.8': 'Tilto Board and separate control codes',
-  '0.1.7': 'Camera and microphone controls',
-  '0.1.6': 'Stream recovery and simpler pairing',
-  '0.1.5': 'Video diagnostics and low frame rate handling',
-  '0.1.4': 'Connection recovery and arm controls',
-  '0.1.3': 'New Tilto app icon',
-  '0.1.2': 'Updated interface colors',
-  '0.1.1': 'Receiver update only',
-  '0.1.0': 'First desktop release'
+  receiver: {
+    '0.1.8': 'Separate meeting and control codes',
+    '0.1.7': 'Camera and microphone controls',
+    '0.1.6': 'Stream recovery and simpler pairing',
+    '0.1.5': 'Video recovery at low frame rates',
+    '0.1.4': 'Connection recovery and arm controls',
+    '0.1.3': 'New app icon',
+    '0.1.2': 'Updated interface colors',
+    '0.1.1': 'In-app update',
+    '0.1.0': 'First release'
+  },
+  board: {
+    '0.1.9': 'Control timing and motor diagnostics',
+    '0.1.8': 'USB pairing and remote control'
+  }
 }
 
 const preferred = { win: 'x64', mac: 'arm64', linux: 'x64' }
-let catalog, system, requested, pending
+let catalog, system
 const selected = { receiver: {}, board: {} }
 
 function node(tag, className, label) {
@@ -79,117 +83,10 @@ function download(product, file, label) {
   const folder = file.os === 'update' ? '/updates/' : '/downloads/files/' + product + '/'
   link.href = folder + encodeURIComponent(file.name)
   link.download = file.name
-  link.prepend(icon(product === 'board' ? 'locked' : 'down'))
+  link.prepend(icon('down'))
   link.setAttribute('aria-label', 'Download ' + products[product] + ' · ' + systems[file.os] + ' · ' + architecture(file))
 
-  if (product === 'board') {
-    link.title = 'Download with server access key'
-    link.onclick = (event) => {
-      event.preventDefault()
-      void requestBoard(link)
-    }
-  }
   return link
-}
-
-function message(element, value = '') {
-  element.textContent = value
-  element.hidden = !value
-}
-
-async function requestBoard(link) {
-  if (pending) return
-  const attempt = new AbortController()
-  pending = attempt
-  const timer = setTimeout(() => attempt.abort(), 12000)
-  link.setAttribute('aria-busy', 'true')
-  message(problem)
-  try {
-    const response = await fetch(link.href, { method: 'HEAD', cache: 'no-store', signal: attempt.signal })
-    if (response.status === 401) {
-      requested = link
-      key.value = ''
-      message(one('#keyError'))
-      dialog.showModal()
-      return
-    }
-
-    if (!response.ok) throw Error()
-    startDownload(link)
-  } catch {
-    message(problem, 'Could not reach this Board installer. Try the download again.')
-    problem.scrollIntoView({ block: 'nearest' })
-  } finally {
-    clearTimeout(timer)
-    pending = null
-    link.removeAttribute('aria-busy')
-  }
-}
-
-function startDownload(link) {
-  const file = node('a')
-  file.href = link.href
-  file.download = link.download
-  document.body.append(file)
-  file.click()
-  file.remove()
-}
-
-function closeDialog() {
-  pending?.abort()
-  requested = pending = null
-  key.value = ''
-  one('#unlock .primary').disabled = false
-  dialog.close()
-}
-
-one('#cancel').onclick = closeDialog
-dialog.oncancel = closeDialog
-key.oninput = () => message(one('#keyError'))
-
-one('#unlock').onsubmit = async (event) => {
-  event.preventDefault()
-  const link = requested
-  const error = one('#keyError')
-  const submit = one('#unlock .primary')
-  if (pending || !link) return
-  if (!key.value.trim()) return message(error, 'Enter the server access key.')
-
-  submit.disabled = true
-  const attempt = new AbortController()
-  pending = attempt
-  const timer = setTimeout(() => attempt.abort(), 15000)
-  message(error)
-
-  try {
-    const response = await fetch('/downloads/access', {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + key.value.trim() },
-      signal: attempt.signal,
-      redirect: 'error'
-    })
-    if (response.status === 401) {
-      key.select()
-      return message(error, 'Check the server access key. Meeting and control codes are separate.')
-    }
-    if (response.status === 429) return message(error, 'Too many attempts. Try again in a few seconds.')
-    if (!response.ok) throw Error()
-
-    const file = await fetch(link.href, { method: 'HEAD', signal: attempt.signal, cache: 'no-store' })
-    if (file.status === 401) return message(error, 'Allow cookies for this site and try again.')
-    if (!file.ok) throw Error()
-    if (pending !== attempt) return
-    closeDialog()
-    startDownload(link)
-  } catch {
-    if (pending === attempt) message(error, 'Could not start the download. Check the connection and try again.')
-  } finally {
-    clearTimeout(timer)
-    if (pending === attempt) {
-      pending = null
-      submit.disabled = false
-    }
-  }
 }
 
 function latest(product) {
@@ -237,47 +134,35 @@ function platform(os) {
   if (catalog) Object.keys(products).forEach(latest)
 }
 
-function archive() {
-  const versions = new Set(
-    Object.values(catalog)
-      .flat()
-      .map((release) => release.version)
-  )
-  const order = Array.from(versions).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
+function archive(product) {
+  const history = document.getElementById(product + '-releases')
+  const entries = []
 
-  for (const version of order) {
+  for (const { version, files } of catalog[product]) {
     const details = node('details')
     const summary = node('summary')
-    const label =
-      notes[version] ||
-      Object.keys(products)
-        .filter((name) => catalog[name].some((row) => row.version === version))
-        .map((name) => products[name])
-        .join(' · ')
-    summary.append(node('span', 'version', 'v' + version), node('span', 'changes', label), icon('chevron'))
-    details.append(summary)
+    const group = node('div', 'builds')
+    summary.append(node('span', 'version', 'v' + version), node('span', 'changes', notes[product][version]), icon('chevron'))
 
-    for (const [product, title] of Object.entries(products)) {
-      const release = catalog[product].find((item) => item.version === version)
-      if (!release) continue
-      const group = node('div', 'builds')
-      group.append(node('h3', '', title))
-      for (const [os, name] of Object.entries(systems)) {
-        const files = release.files.filter((file) => file.os === os)
-        files.sort((a, b) => Number(b.arch === preferred[os]) - Number(a.arch === preferred[os]))
-        for (const file of files) {
-          const row = node('div', 'build')
-          const link = download(product, file, os === 'update' ? 'ASAR' : architecture(file))
-          link.setAttribute('aria-label', link.getAttribute('aria-label') + ' v' + version)
-          row.append(node('span', 'os', name), link, node('span', 'size', size(file.bytes)), checksum(file))
-          group.append(row)
-        }
+    for (const [os, name] of Object.entries(systems)) {
+      const builds = files.filter((file) => file.os === os)
+      builds.sort((a, b) => Number(b.arch === preferred[os]) - Number(a.arch === preferred[os]))
+
+      for (const file of builds) {
+        const row = node('div', 'build')
+        const link = download(product, file, architecture(file))
+        link.setAttribute('aria-label', link.getAttribute('aria-label') + ' v' + version)
+        row.append(node('span', 'os', name), link, node('span', 'size', size(file.bytes)), checksum(file))
+        group.append(row)
       }
-      details.append(group)
     }
-    one('#history').append(details)
+
+    details.append(summary, group)
+    entries.push(details)
   }
-  one('#releases').hidden = false
+
+  history.replaceChildren(...entries)
+  history.parentElement.hidden = entries.length === 0
 }
 
 async function load() {
@@ -296,9 +181,11 @@ async function load() {
 
     catalog = await response.json()
     platform(system)
-    archive()
+    Object.keys(products).forEach(archive)
+    one('#releases').hidden = false
   } catch {
-    message(problem, 'The release list could not load. Refresh the page to try again.')
+    problem.textContent = 'Could not load downloads. Refresh the page to try again.'
+    problem.hidden = false
   }
 }
 

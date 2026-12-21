@@ -84,19 +84,25 @@ describes the signing process. The private signing key stays on the release work
 
 ## Desktop downloads
 
-The home page links to `/downloads/`. The current installers, sizes, architectures and checksums come from
-`site/downloads/releases.json`. A release row can include both apps. The historic receiver 0.1.1 entry uses
-the published ASAR in `/updates/` because it shipped only through the updater.
+The home page links to `/downloads/`. Receiver and Board have independent version histories in
+`site/downloads/releases.json`. Give each release its own directory containing its installers and `SHA256SUMS`.
 
-To refresh the list, place each set of receiver installers and its `SHA256SUMS` under `$OUTPUTS/Tilto-<version>/`.
-Keep the matching private Board packages and their own `SHA256SUMS` in the `Board/` subdirectory.
-Keep the 0.1.1 ASAR in `desktop/update-feed/` or restore it from the deployed update feed.
-Run these commands from the repository root with Node.js 24.
+| App | Directory | Add releases with Node.js 24 from the repository root |
+|---|---|---|
+| Tilto Receiver | `$OUTPUTS/Tilto-<version>/` | `node scripts/downloads.mjs "$OUTPUTS" receiver` |
+| Tilto Board | `$OUTPUTS/Tilto-Board-<version>/` | `node scripts/downloads.mjs "$OUTPUTS" board` |
 
-```sh
-node scripts/downloads.mjs "$OUTPUTS"
-node --test tests/downloads.test.mjs
-```
+Each command preserves both apps’ history. Give app changes a new version.
+Run `node --test tests/downloads.test.mjs` to check the catalog generator.
+
+Board installers come only from standalone release directories. The generator skips private originals in
+`$OUTPUTS/Tilto-<version>/Board/`. Board 0.1.8 uses the second packaging revision for all five installers,
+such as `Tilto-Board-0.1.8-r2-Setup.exe`. The app version stays 0.1.8. Store only one packaging revision in each directory.
+Use standard filenames such as `Tilto-Board-0.1.9-Setup.exe` for new releases.
+
+To rebuild both histories from scratch, run `node scripts/downloads.mjs "$OUTPUTS"` with the full release archive.
+For a full rebuild, keep `Tilto-0.1.1.asar` in `desktop/update-feed/` or restore it from `/updates/`.
+Receiver 0.1.1 shipped only through the updater.
 
 The catalog generator checks the bytes against the checksum files. Upload the listed installers into a private
 staging directory on the VPS. Preserve their exact filenames under `receiver/` and `board/` and verify their hashes on the server.
@@ -105,9 +111,10 @@ mode 0750 for the directories and 0640 for files. Stage new files before renamin
 Keep this directory separate from the public site, shared assets and updater feed. Use `TILTO_DOWNLOADS` in the service
 environment to change its location.
 
-The receiver archives are public. Board packages contain the calibrated arm profile. The website asks for the existing
-server access key and exchanges it for a ten-minute cookie scoped to Board downloads. A relay restart expires outstanding grants.
-With an empty creator key, Board access remains closed. Both download routes support resuming transfers.
+Receiver and Board packages are public and support resumable downloads. The server access key protects meeting creation.
+The relay checks the current catalog on every download. Replace `releases.json` atomically to publish or retire installers.
+Keep retired packages outside the download directories.
+Verify that anonymous GET and HEAD requests work for both products and that anonymous meeting creation returns HTTP 401.
 
 ## Diagnostic archive
 

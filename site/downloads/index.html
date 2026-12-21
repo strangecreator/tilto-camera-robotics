@@ -10,8 +10,8 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/shared/brand/tilto-32.png" />
     <link rel="apple-touch-icon" href="/shared/brand/tilto-symbol.png?v=crystal" />
     <link rel="stylesheet" href="/site.css?v=downloads" />
-    <link rel="stylesheet" href="/downloads/downloads.css" />
-    <script type="module" src="/downloads/downloads.js"></script>
+    <link rel="stylesheet" href="/downloads/downloads.css?v=archive" />
+    <script type="module" src="/downloads/downloads.js?v=archive"></script>
   </head>
   <body class="downloads">
     <svg class="icons" width="0" height="0" aria-hidden="true">
@@ -22,10 +22,6 @@
         <symbol id="copy" viewBox="0 0 24 24">
           <rect x="8" y="8" width="12" height="13" rx="2" />
           <path d="M16 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1" />
-        </symbol>
-        <symbol id="locked" viewBox="0 0 24 24">
-          <rect x="5" y="10" width="14" height="11" rx="2" />
-          <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
         </symbol>
         <symbol id="chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
       </defs>
@@ -86,23 +82,16 @@
           </div>
         </article>
       </div>
-      <section id="releases" aria-labelledby="archiveTitle" hidden>
-        <h2 id="archiveTitle">All releases</h2>
-        <div id="history"></div>
-      </section>
+      <div id="releases" hidden>
+        <section aria-labelledby="receiverTitle">
+          <h2 id="receiverTitle">Tilto Receiver releases</h2>
+          <div id="receiver-releases"></div>
+        </section>
+        <section aria-labelledby="boardTitle">
+          <h2 id="boardTitle">Tilto Board releases</h2>
+          <div id="board-releases"></div>
+        </section>
+      </div>
     </main>
-    <dialog aria-labelledby="unlockTitle" aria-describedby="unlockDetail">
-      <form id="unlock">
-        <h2 id="unlockTitle">Download Tilto Board</h2>
-        <p id="unlockDetail">This build includes the Variant E calibration. Use the same server access key you use to start a meeting.</p>
-        <label for="key">Server access key</label>
-        <input type="password" id="key" autocomplete="off" required autofocus maxlength="512" />
-        <p role="alert" id="keyError" hidden></p>
-        <div class="buttons">
-          <button type="button" id="cancel">Cancel</button>
-          <button type="submit" class="primary">Download</button>
-        </div>
-      </form>
-    </dialog>
   </body>
 </html>

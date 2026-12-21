@@ -1,7 +1,7 @@
 # Meeting diagnostics
 
 For a slow or black picture, check the phone preview first. Keep the meeting page visible.
-For a pairing or motion issue, collect the [Tilto Board logs](#tilto-board) from the USB computer alongside the receiver export.
+For a pairing or motion issue, start with the relay timeline. It includes [Tilto Board](#tilto-board) and station reports from Board 0.1.9 onward.
 In either case, note the approximate time and time zone of the interruption. Keep all three codes private.
 
 ## Find a session
@@ -14,6 +14,7 @@ Set `REMOTE` to the SSH host and `FILE` to an exported JSON path.
 
 ```sh
 ssh "$REMOTE" 'journalctl -u tilto --since "15 minutes ago" -o cat --no-pager' | node scripts/diagnose.mjs
+ssh "$REMOTE" 'journalctl -u tilto --since "15 minutes ago" -o cat --no-pager' | node scripts/diagnose.mjs --room "$TRACE"
 node scripts/diagnose.mjs < "$FILE"
 ```
 
@@ -23,6 +24,33 @@ to follow the phone, receiver and relay. Client clocks can differ. The report us
 
 ## Tilto Board
 
+When you select **Connect**, Board 0.1.9 and later send diagnostics to the server encoded in the board code.
+Use the 11-character room label from the summary as `TRACE`. The app generates a new 16-character `run` label
+for each connection attempt. Match the attempt to the local station folder using that label.
+The room summary counts unique batches, gaps between observed batch numbers, skipped records and motor writes.
+A missing final batch is only detectable by comparing with the original files.
+
+Look at the `acquisition` event for station ownership, motion, feedback age and other conditions at the time of Acquire.
+A late request produces `expired_input` with `action=acquire`, shown as `acquire_late` in the summary.
+A timeout after acquisition starts produces `control_expired`.
+The Board records a `delay` if its processing interval reaches 100 ms or the feedback age reaches 150 ms.
+These thresholds affect logging only. Compare `stepMs`, `feedbackAge` and the relay timing counters below.
+
+Each upload comes from the current attempt's Board and station files, including setup events since the previous disconnect.
+The app sends validated control inputs, joint targets, measured positions, motor voltage, temperature, torque,
+write requests, confirmations, hold checks, travel and thermal events and bounded servo error traces.
+The app and relay filter fields and text through [a shared vocabulary](../server/board_fields.json).
+Unknown text becomes `other`. Pairing secrets, clipboard contents, serial numbers, file paths and media stay out of reports.
+
+The uploader reads the next chunk asynchronously, compresses larger batches and retries the same batch during outages.
+On disconnect it can drain for up to five minutes while the app and meeting remain open.
+Quitting allows up to 1.8 seconds for final delivery after the USB worker stops.
+The device token stays in memory. Ending the meeting revokes upload access.
+Earlier versions and attempts that never get valid credentials have only local Board and station logs.
+Use the originals for any missing periods.
+
+### Local copies
+
 On the computer connected by USB, select **Open logs** in Tilto Board. The app creates its log folder
 under `app.getPath('userData')/logs` on startup, before scanning ports or pairing.
 Files use JSON Lines, one event per line. Look for both files from the affected session.
@@ -30,13 +58,13 @@ Files use JSON Lines, one event per line. Look for both files from the affected 
 | File | Contents |
 | --- | --- |
 | `*-board-000.jsonl`, `*-board-001.jsonl`, … | App version and platform, USB discovery, station checks, relay connection, pairing, operator presence, control input, joint readings, targets, stops, updates and shutdown |
-| `*-station.jsonl` | Local station events and motor sensor readings for each USB or simulated session |
+| `<run>/*-station.jsonl` | Local station events and motor sensor readings for each USB or simulated session |
 
 The board app uses UTC timestamps and splits its log into numbered parts at about 16 MiB.
 Keep adjacent parts covering the incident. Match the station file to the connection time on the USB computer.
 The station records sensor readings locally. The app records validated control fields and samples joint state on status changes,
 about every 100 ms while moving and every second at rest. The `simulated` field identifies a test session.
-The app and station logs stay on the USB computer. Keep them private because they contain hardware and movement data.
+Treat the server and USB computer logs as private hardware and movement data.
 The board app excludes pairing codes, clipboard contents and raw socket frames from these logs.
 A normal station exit records `station_exit` with code 0. A null exit code can also result from the five-second shutdown timeout.
 Read these JSONL files directly. The `diagnose.mjs` script above processes relay journals and receiver exports.
@@ -65,6 +93,27 @@ Read these JSONL files directly. The `diagnose.mjs` script above processes relay
 | `revoked` | The board session closed. Obtain the new control code after reconnecting it. |
 | `queue_full`, `expired`, `write_deadline`, `no_ping_reply` | Check network delay, the receiving process and computer sleep. |
 
+### Control timing
+
+The relay writes a `Control` summary for each paired operator about every five seconds and a final one at disconnect.
+Find the affected room's `sample` and `final` entries in the journal.
+
+```sh
+ssh "$REMOTE" 'journalctl -u tilto --since "15 minutes ago" -o cat --no-pager' | grep -E 'Control room=.* role=operator event=(sample|final)'
+```
+
+| Fields | Meaning |
+| --- | --- |
+| `ms`, `states`, `inputs` | Interval duration and number of Board states and Receiver inputs that reached the relay while video allowed control. |
+| `state_gap_ms`, `input_gap_ms` | Longest silence from each side, including outstanding gaps. A large input gap can be normal while idle. |
+| `active_gap_ms` | Longest input gap while the Board reported acquisition in progress or control active. Pausing video resets all gap timers. |
+| `echoes`, `echo_avg_ms`, `echo_max_ms` | Number, mean and maximum delay for matched telemetry ticks, from the relay through the Receiver and back to the relay. |
+| `active`, `arming`, `acquire`, `stop` | Counts of active and acquiring Board states, then Acquire and Stop requests. |
+| `signals`, `expiries` | States carrying a watchdog flag and transitions into expiry. With older Board versions, zero signals means expiry and arming status are unknown. |
+
+Compare echo delays with the Board report's `age`, which also covers both network legs between Board and relay.
+A high echo delay includes Receiver scheduling time. The Control summary contains aggregate timings. The separate Board records include individual ticks.
+
 ## Read the media evidence
 
 | Observation | Check next |
@@ -87,7 +136,7 @@ and camera restart. Microphone permission, capture and sender failures use 113, 
 ## Phone, receiver and relay storage
 
 The relay receives reports for authenticated meetings. A separate random label identifies each room and publisher connection.
-The records contain numeric counters, event codes and timestamps. Media, meeting links, credentials, exception text and motor commands stay out of these records.
+Phone and receiver reports carry numeric counters, event codes and timestamps. Only Board diagnostics include validated arm commands.
 
 Each browser profile keeps up to 14,400 events in IndexedDB. A device retries up to 300 pending events in memory during the call.
 Closing the app, losing network access or suspending the browser can prevent the final upload. The desktop export can recover missing receiver events.

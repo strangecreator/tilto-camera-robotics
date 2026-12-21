@@ -1,10 +1,11 @@
-"""Resolve a selected serial device against the private station identity."""
+"""Resolve a selected serial device against the calibrated adapter reference."""
 
 import os
 import re
 import sys
 import json
 import shutil
+import hashlib
 import subprocess
 from pathlib import Path
 
@@ -13,18 +14,27 @@ class PortError(RuntimeError):
     pass
 
 
+def serial_digest(serial, platform):
+    if not isinstance(serial, str) or not serial.isascii() or not serial.isprintable() or not serial.strip():
+        return None
+
+    # Windows can capitalize USB device instance IDs. Unix preserves case.
+    normalized = serial.upper() if platform == "win32" else serial
+    return hashlib.sha256(normalized.encode("ascii")).hexdigest()
+
+
 def identity(path):
     data = json.loads(path.read_text(encoding="utf-8"))
-    serial = data["serial_number"]
+    digest = data.get("serial_sha256")
 
-    if not isinstance(serial, str) or not serial.isascii() or not serial.strip():
+    if not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
         raise PortError("The station needs a valid USB adapter reference.")
 
-    return int(data["vid_hex"], 16), int(data["pid_hex"], 16), serial
+    return int(data["vid_hex"], 16), int(data["pid_hex"], 16), digest
 
 
 def rows(devices, reference, platform):
-    vid, pid, serial = reference
+    vid, pid, expected = reference
     found = []
 
     for dev in devices:
@@ -42,9 +52,8 @@ def rows(devices, reference, platform):
         if platform.startswith("linux") and not re.fullmatch(r"/dev/tty(?:ACM|USB)[0-9]+", name):
             continue
 
-        # Windows can capitalize USB device instance IDs. Never fall back to VID/PID alone.
-        actual = dev.serial_number or ""
-        matched = actual.isascii() and actual.upper() == serial.upper() if platform == "win32" else actual == serial
+        actual = serial_digest(dev.serial_number, platform)
+        matched = actual is not None and actual == expected
         found.append({"port": name, "label": "Seeed · " + name, "compatible": matched})
 
     if sum(item["compatible"] for item in found) > 1:

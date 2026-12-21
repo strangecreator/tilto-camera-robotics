@@ -118,7 +118,6 @@ button:disabled {
   min-height: clamp(480px, 70vh, 880px);
 }
 small,
-.axes,
 .signal {
   font:
     12px ui-monospace,
@@ -159,9 +158,6 @@ p {
 .product img {
   display: block;
   width: 100%;
-}
-.axes {
-  color: #829e97;
 }
 footer {
   border-top: 1px solid var(--line);

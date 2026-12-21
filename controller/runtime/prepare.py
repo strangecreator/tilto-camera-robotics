@@ -1,13 +1,17 @@
 """Prepare the private station resources for the desktop board app."""
 
 import re
+import ast
 import sys
+import json
 import shutil
 import argparse
 import tempfile
 import subprocess
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
+
+from serial_guard import serial_digest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -32,6 +36,26 @@ def copy(source, destination, executable=False):
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, destination)
     destination.chmod(0o755 if executable else 0o644)
+
+
+def adapter_reference(data, target):
+    source = json.loads(data)
+    digest = serial_digest(source.get("serial_number"), target.split("-")[0])
+    if digest is None:
+        raise ValueError("Invalid USB adapter serial number.")
+
+    reference = {"vid_hex": source["vid_hex"], "pid_hex": source["pid_hex"], "serial_sha256": digest}
+    return json.dumps(reference).encode("utf-8")
+
+
+def portable_sysconfig(text):
+    # uv embeds the local Python installation path in the Linux build variables.
+    assignment, = ast.parse(text).body
+    prefix = ast.literal_eval(assignment.value)["prefix"]
+    if not prefix.startswith("/") or prefix == "/":
+        raise ValueError("Unexpected Linux Python installation prefix.")
+
+    return text.replace(prefix, "/usr/local")
 
 
 def install_python(target, destination):
@@ -65,7 +89,12 @@ def install_python(target, destination):
     with ZipFile(path, "w", compression=ZIP_DEFLATED, compresslevel=2) as library:
         for file in sorted((source / lib).rglob("*.py")):
             relative = file.relative_to(source / lib)
-            if not ignored.intersection(relative.parts):
+            if ignored.intersection(relative.parts):
+                continue
+
+            if not windows and file.name.startswith("_sysconfigdata_"):
+                library.writestr(str(relative), portable_sysconfig(file.read_text(encoding="utf-8")))
+            else:
                 library.write(file, str(relative))
 
 
@@ -140,7 +169,9 @@ def build(package, target, destination):
         out.parent.mkdir(parents=True, exist_ok=True)
         data = package.read(name)
 
-        if rel == "station/hardware.py":
+        if rel == "adapter.json":
+            data = adapter_reference(data, target)
+        elif rel == "station/hardware.py":
             data = transport(data.decode()).encode()
         elif rel == "station/server.py":
             data = station(data.decode()).encode()

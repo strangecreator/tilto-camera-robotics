@@ -1,27 +1,27 @@
 # Tilto Board
 
-Tilto Board 0.1.8 runs on the computer connected to the camera arm by USB-C. It checks the board and six motors,
+Tilto Board runs on the computer connected to the camera arm by USB-C. It checks the board and six motors,
 connects to the [relay](../server/README.md) and gives the local operator a control code to share.
 The phone streams video and audio independently. The [Tilto receiver](../desktop/README.md) runs on the remote computer.
 
 ## Set up the USB computer
 
-Use the private package for your operating system and processor, x64 or arm64.
+Use the package for your operating system and processor, x64 or arm64.
 The package includes the USB service, Python runtime and calibration for the original **SO-101 Variant E 1.6-E** arm.
 Keep these files together. For a different arm, prepare its own adapter identity, encoder references, travel envelope and clearance model.
 
 | Platform | Install | Check before connecting |
 | --- | --- | --- |
-| Windows | Run `Tilto-Board-0.1.8-Setup.exe`. One per-user installer covers x64 and arm64. | The adapter should appear as a COM port with a serial number. Install its driver if needed. |
+| Windows | Run `Tilto-Board-<version>-Setup.exe`. Supports x64 and arm64. | The adapter should appear as a COM port with a serial number. Install its driver if needed. |
 | macOS | Extract the matching Intel or Apple silicon archive and copy `Tilto Board.app` to Applications. | Close other apps using the USB serial port. |
 | Linux | Extract the matching `.tar.gz` and launch `./tilto-board` inside the extracted folder. | Use a glibc system with read and write access to the board’s `ttyACM` or `ttyUSB` device. |
 
-## Test without USB
+## Arm simulator
 
 1. On the phone, open `/meetings/`, select **Start meeting** and keep the page in the foreground.
-2. Open Tilto Board and choose **Test without USB** under **USB board**. This mode runs the station with simulated motors.
+2. Open Tilto Board and choose **Arm simulator** under **USB board**. This mode runs the station with simulated motors.
 3. On the phone, select **Copy code** beside **Arm board code**. Paste it into Tilto Board, check the displayed server
-   and select **Connect**. The app should show **Test arm connected**.
+   and select **Connect**. The app should show **Simulator connected**.
 4. Send the **Meeting code** from the phone and **Control code** from Tilto Board privately to the remote operator.
    Keep the phone’s **Arm board code** on the USB computer.
 5. On the receiver, check **Settings → Meeting server** against the phone website. Paste the two codes and choose **Join**.
@@ -54,7 +54,8 @@ rejoin while the board stays connected. Disconnecting Tilto Board revokes that c
 To resume, reconnect using the phone’s **Arm board code** and send the new **Control code**.
 **End meeting** on the phone closes all connections.
 
-If connection fails, use **Open logs** in Tilto Board. The [diagnostic guide](../docs/diagnostics.md#tilto-board)
+Starting with Board 0.1.9, **Connect** sends command timing, validated control input and motor feedback
+to the meeting server. **Open logs** shows the originals on the USB computer. The [diagnostic guide](../docs/diagnostics.md#tilto-board)
 covers USB checks, pairing events, commands and sensor readings.
 
 ## Updates
@@ -65,7 +66,7 @@ Installation requires an idle board. After **Stop and disconnect**, choose **Upd
 and confirm **Update and restart**.
 
 The signed board ASAR contains the interface and gateway. The USB runtime, arm calibration, native launcher and trust key
-stay in the private platform package. To change those components, distribute a fresh matched package.
+stay in the platform package. To change those components, distribute a fresh matched package.
 
 For a release, set `TILTO_MEETING_SERVER` or the explicit HTTPS directory `TILTO_BOARD_UPDATE_DIRECTORY`.
 The arm board code supplies the relay for a call independently of the release feed.
@@ -101,7 +102,7 @@ local 1.6-E station. The packaged app starts its own service.
 Add `--allow-release` to the USB command to delegate torque release for that session.
 The gateway reads the six reference offsets from the local movement page and uses the station’s current command envelope.
 The station retains its encoder configuration, thermal and communication checks, ownership and per-write travel checks.
-The gateway and receiver exchange angles in degrees and distances in millimetres. Encoder counts stay on the USB computer.
+The gateway and receiver exchange angles in degrees and distances in millimetres. Board diagnostics also send raw encoder counts to the meeting server.
 
 To run Tilto Board from source, install the adjacent receiver dependencies with `npm ci --prefix ../desktop`.
 Prepare the [private runtime](runtime/README.md) for your platform, then run `npm start` from `controller/`.
@@ -112,7 +113,7 @@ The test uses the real Board window, a temporary profile, an isolated publisher 
 It exercises pairing, credential exclusion from logs, update cancellation, refusal to install while connected,
 approved installation and startup of the signed test release. For a production package, use `npm run release` before packaging.
 
-### Private platform packages
+### Platform packages
 
 The packaging script runs on macOS and checks the signed Board archive against the release manifest.
 Prepare the private runtimes for all selected targets, configure the [release variables](#updates), then run these
@@ -125,9 +126,10 @@ npm run package -- win
 ```
 
 Other packaging targets are `mac-x64`, `mac-arm64`, `linux-x64` and `linux-arm64`. With every runtime prepared,
-run `npm run package` to produce all five packages and `SHA256SUMS` under `dist/018/` for version 0.1.8.
+run `npm run package` to produce all five packages and `SHA256SUMS` under `dist/Tilto-Board-<version>/`.
 The Windows installer is unsigned and the macOS packages use ad hoc signing. The signed update archive has
-its own verification key. Share the private platform packages only with the operator of this calibrated arm.
+its own verification key. Each package checks the connected adapter against the fingerprint in its hardware profile.
+The current profile supports the calibrated arm only. Publish the release from its own [Board directory](../deploy/README.md#desktop-downloads).
 
 ## Device protocol, version 1
 

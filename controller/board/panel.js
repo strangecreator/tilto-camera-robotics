@@ -23,10 +23,10 @@ function draw() {
   el('connect').disabled = installing || !port || !valid || scanning || phase !== 'idle'
   el('permission').hidden = demo
   if (phase !== 'idle') return
-  const missing = ports.length ? 'This USB adapter differs from the calibrated arm.' : 'Connect the board by USB and refresh.'
-  note('hint', demo ? 'Simulated motors only. USB stays disconnected.' : !port && !scanning ? missing : '')
+  const missing = ports.length ? 'Connect the USB adapter paired with this arm.' : 'Connect the board by USB and refresh.'
+  note('hint', demo ? 'The simulator leaves the arm disconnected.' : !port && !scanning ? missing : '')
   if (scanning) badge('Scanning')
-  else if (demo) badge('Test mode', 'demo')
+  else if (demo) badge('Simulation', 'demo')
   else if (port) badge('Detected', 'ready')
   else badge('No board')
 }
@@ -49,7 +49,7 @@ async function scan() {
     option.disabled = !compatible
     el('port').add(option)
   }
-  el('port').add(new Option('Test without USB', 'preview'))
+  el('port').add(new Option('Arm simulator', 'preview'))
   const selected = compatible.find((item) => item.port === previous) || compatible[0]
   el('port').value = testOnly ? 'preview' : selected?.port || ''
   scanning = false
@@ -102,8 +102,8 @@ service.listen((state) => {
   note('error', state.message)
 
   if (phase === 'paired') {
-    badge(state.simulated ? 'Test mode' : 'Paired', state.simulated ? 'demo' : 'ready')
-    el('title').textContent = state.simulated ? 'Test arm connected' : 'Arm connected'
+    badge(state.simulated ? 'Simulation' : 'Paired', state.simulated ? 'demo' : 'ready')
+    el('title').textContent = state.simulated ? 'Simulator connected' : 'Arm connected'
     if (el('control').value !== state.code) el('control').value = state.code
     el('operator').textContent = state.active ? 'In control' : state.operator ? 'Connected' : 'Waiting'
     el('holding').textContent = state.engaged + ' / 6'
@@ -152,7 +152,7 @@ async function checkUpdates() {
   drawUpdates()
   const result = await service.check()
   available = result.available || ''
-  statusText = result.error || (available ? 'Version ' + available + ' available' : 'Up to date')
+  statusText = result.error || (available ? 'Tilto Board ' + available + ' available' : 'Up to date')
   checking = false
   drawUpdates()
 }

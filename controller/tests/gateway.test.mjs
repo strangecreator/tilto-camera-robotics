@@ -6,6 +6,9 @@ import { spawn } from 'node:child_process'
 
 import { WebSocketServer } from 'ws'
 
+import { bridge } from '../src/bridge.mjs'
+import { Simulation } from '../src/session.mjs'
+
 const path = fileURLToPath(new URL('../gateway.mjs', import.meta.url))
 const grant = 'x'.repeat(43)
 const token = 'z'.repeat(43)
@@ -74,7 +77,7 @@ test('device links authenticate and the simulator stops on input loss', { timeou
   while (r.active) r = await receive()
   assert.ok(r.delta[0] < -2)
   assert.equal(r.torque, true)
-  assert.match(r.status, /expired/)
+  assert.match(r.status, /input delayed.*Acquire/)
   await close()
 })
 
@@ -85,3 +88,40 @@ test('board codes authenticate without putting the token in the URL', { timeout:
   assert.equal(endpoint, '/control/v1/testing-room/device')
   await close()
 })
+
+test(
+  'Board displays a changed reason on the next telemetry report while the motors stay idle',
+  { timeout: 2500 },
+  async (t) => {
+    const server = new WebSocketServer({ host: '127.0.0.1', port: 0 })
+    await once(server, 'listening')
+    const address = 'ws://127.0.0.1:' + server.address().port + '/control/v1/testing-room/device'
+    const device = new Simulation()
+    device.engaged = 6
+    const notices = []
+    const connection = bridge(
+      device,
+      { address, token },
+      {
+        paired() {},
+        ended() {},
+        status({ notice }) {
+          notices.push(notice)
+          device.notice = 'Check pose'
+        }
+      }
+    )
+    t.after(() => {
+      connection.close()
+      server.close()
+    })
+
+    const [ws] = await once(server, 'connection')
+    await once(ws, 'message')
+    ws.send(JSON.stringify({ type: 'paired', token: grant }))
+    ws.send(JSON.stringify({ type: 'presence', online: true }))
+    await once(ws, 'message')
+    await once(ws, 'message')
+    assert.deepEqual(notices, ['Holding', 'Check pose'])
+  }
+)
