@@ -44,15 +44,15 @@ header {
   border-bottom: 1px solid var(--line);
 }
 .wordmark {
-  margin-left: -5px;
+  margin-left: -6px;
 }
 .wordmark img {
   display: block;
-  width: 174px;
+  width: 180px;
   height: auto;
 }
 .phone .wordmark img {
-  width: 150px;
+  width: 156px;
 }
 .quiet {
   gap: 10px;
@@ -232,7 +232,7 @@ video {
   display: block;
   width: clamp(80px, 13svh, 132px);
   height: auto;
-  filter: hue-rotate(-24deg) brightness(1.13) drop-shadow(0 10px 24px #03151280);
+  filter: drop-shadow(0 10px 24px #03151280);
 }
 .tools {
   position: absolute;
@@ -326,7 +326,7 @@ details p {
   }
   .wordmark img,
   .phone .wordmark img {
-    width: clamp(114px, 36vw, 138px);
+    width: clamp(126px, 38vw, 150px);
   }
   .home main,
   .phone main {
@@ -373,7 +373,7 @@ details p {
     height: 48px;
   }
   .phone .wordmark img {
-    width: 108px;
+    width: 120px;
   }
   .phone .view {
     position: sticky;

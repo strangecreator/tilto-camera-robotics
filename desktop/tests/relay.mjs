@@ -34,7 +34,22 @@ async function localAddress() {
 async function checkBrand(page) {
   const logo = page.getByRole('img', { name: 'TILTO Camera Robotics' })
   assert.equal(await logo.isVisible(), true)
-  assert.equal(await logo.getAttribute('src'), '/shared/brand/tilto-horizontal.svg?v=mint')
+  assert.equal(await logo.getAttribute('src'), '/shared/brand/tilto-horizontal.svg?v=crystal')
+
+  for (const size of [16, 32]) {
+    const icon = page.locator(`link[rel="icon"][sizes="${size}x${size}"]`)
+    const width = await icon.evaluate(async link => {
+      const image = new Image()
+
+      image.src = link.href
+      await image.decode()
+
+      return image.naturalWidth
+    })
+
+    assert.equal(width, size)
+  }
+
   await page.evaluate(() => Promise.all(Array.from(document.images, image => image.decode())))
 }
 

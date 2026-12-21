@@ -1,6 +1,6 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="shared/brand/tilto-horizontal.svg">
-  <img src="docs/brand/tilto-mint-light.svg" alt="TILTO Camera Robotics" width="270" height="90">
+  <img src="docs/brand/tilto-light.svg" alt="TILTO Camera Robotics" width="270" height="90">
 </picture>
 
 Tilto sends the picture and microphone from a phone mounted on a camera arm to a desktop operator.

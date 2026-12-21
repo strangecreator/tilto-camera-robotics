@@ -62,13 +62,13 @@ Use protected release jobs for those identities. The update signing key below is
 ## Brand assets
 
 The website and the receiver use the same [TILTO artwork](../shared/brand/).
-The horizontal and square vectors use the Lagoon geometry with the interface palette.
-Both the hexagon and the CAMERA ROBOTICS line use the mint accent `#99EFD5`.
-The arm uses `#0D1918` and the wordmark uses `#F0F5EF`. The light variant in the repository header uses a darker subtitle.
-The Crystal artwork appears only while the camera is idle, with a green tint applied in CSS.
+The [Crystal emblem](build/crystal.png) has a transparent background. The build applies the green tint once,
+so the browser, waiting screen and native icons use the same colors. The [wordmark](build/wordmark.svg)
+uses Plus Jakarta Sans at weight 640 for TILTO and Geist at 550 for CAMERA ROBOTICS. Both lines are outlined
+so the lettering stays consistent offline.
 
-After changing the square vector or the [macOS tile](build/icon.svg), run `node tools/build-icons.mjs` from `desktop/`
-with librsvg’s `rsvg-convert` on the path. Commit the generated PNGs alongside the vectors.
+After editing the artwork or the [macOS tile](build/icon.svg), run `node tools/build-icons.mjs` from `desktop/`
+with librsvg’s `rsvg-convert` on the path. Commit the generated headers, app icons and favicons together.
 Signed updates refresh the interface. Rebuild the platform packages to replace an installed launcher icon.
 
 ## Set up the publisher

@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>TILTO · Receiver</title>
-    <link rel="icon" type="image/png" sizes="512x512" href="/shared/brand/tilto-symbol.png?v=mint" />
-    <link rel="icon" type="image/svg+xml" sizes="any" href="/shared/brand/tilto-symbol.svg?v=mint" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/shared/brand/tilto-16.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/shared/brand/tilto-32.png" />
     <link rel="stylesheet" href="receiver.css" />
     <script type="module" src="receiver.js"></script>
   </head>
@@ -13,7 +13,7 @@
     <main id="stage" aria-label="Camera view. Drag to aim and scroll to zoom.">
       <div id="frame"><video id="video" playsinline autoplay muted></video></div>
       <div id="idle">
-        <img class="emblem" src="/shared/brand/tilto-crystal.png" width="160" height="160" alt="" />
+        <img class="emblem" src="/shared/brand/tilto-symbol.png?v=crystal" width="160" height="160" alt="" />
         <h1 id="emptyTitle">Waiting for a camera</h1>
         <p id="emptyHint">Start a meeting on the phone and paste its link in the panel.</p>
       </div>
@@ -36,7 +36,7 @@
     <aside>
       <header>
         <div class="brand">
-          <img src="/shared/brand/tilto-horizontal.svg?v=mint" width="156" height="52" alt="TILTO Camera Robotics" />
+          <img src="/shared/brand/tilto-horizontal.svg?v=crystal" width="156" height="52" alt="TILTO Camera Robotics" />
         </div>
         <button id="update" class="mint" hidden>Update</button>
         <button id="settings" title="Settings" aria-label="Settings" aria-pressed="false">

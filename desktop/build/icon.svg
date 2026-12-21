@@ -2,8 +2,8 @@
   <title>TILTO Camera Robotics · macOS</title>
   <defs>
     <linearGradient id="forest" x1="0" y1="0" x2="0.35" y2="1">
-      <stop stop-color="#19463a"/>
-      <stop offset="1" stop-color="#0c1918"/>
+      <stop stop-color="#153932"/>
+      <stop offset="1" stop-color="#081513"/>
     </linearGradient>
     <linearGradient id="rim" x1="0" y1="0" x2="0.3" y2="1">
       <stop stop-color="#427666"/>
@@ -11,5 +11,5 @@
     </linearGradient>
   </defs>
   <rect x="102" y="102" width="820" height="820" rx="184" fill="url(#forest)" stroke="url(#rim)" stroke-width="4"/>
-  <image x="168" y="168" width="688" height="688" xlink:href="../../shared/brand/tilto-symbol.svg"/>
+  <image x="130" y="130" width="764" height="764" xlink:href="../../shared/brand/tilto-symbol.png"/>
 </svg>
