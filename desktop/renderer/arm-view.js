@@ -19,7 +19,7 @@ export function setupArmView(settings, saveView) {
     left.hidden = !onLeft
     if (onLeft) left.append(view)
     else if (view.parentElement === left) el('motion').before(view)
-    move.title = onLeft ? 'Move arm view to right panel' : 'Move arm view to left panel'
+    move.title = onLeft ? 'Move 3D view to right panel' : 'Move 3D view to left panel'
     move.setAttribute('aria-label', move.title)
   }
 
@@ -35,7 +35,7 @@ export function setupArmView(settings, saveView) {
   function visibility() {
     const visible = settings.armVisible
     move.hidden = viewport.hidden = readings.hidden = source.hidden = !visible
-    toggle.title = visible ? 'Hide arm view' : 'Show arm view'
+    toggle.title = visible ? 'Hide 3D view' : 'Show 3D view'
     toggle.setAttribute('aria-expanded', String(visible))
     toggle.setAttribute('aria-label', toggle.title)
     place()

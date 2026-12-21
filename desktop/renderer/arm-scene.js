@@ -192,7 +192,7 @@ export function mountScene(camera, signal) {
       render = await createModel(canvas, signal)
     } catch (error) {
       if (signal.aborted) return
-      console.error('Arm view', error)
+      console.error('3D view', error)
       const replacement = canvas.cloneNode()
       canvas.replaceWith(replacement)
       canvas = replacement

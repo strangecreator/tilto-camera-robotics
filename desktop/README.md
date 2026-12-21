@@ -18,9 +18,9 @@ A temporary video interruption pauses motion. Select **Acquire** again after the
 If Tilto Board disconnects, ask for its new **Control code** and choose **Pair arm** in the current call.
 The meeting code remains valid until the meeting ends. For connection issues see [meeting diagnostics](../docs/diagnostics.md).
 
-## Arm view
+## 3D view
 
-The white model starts between **Arm** and **Motion**. The arrow beside **Arm view** moves it to a separate left panel and back.
+The white model starts between **Arm** and **Motion**. The arrow beside **3D view** moves it to a separate left panel and back.
 The eye button hides the view, releases its graphics resources and returns the space to the meeting.
 The app remembers visibility and side across launches. A hidden view skips 3D asset loading at startup.
 

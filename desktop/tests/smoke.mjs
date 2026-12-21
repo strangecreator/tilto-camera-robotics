@@ -169,6 +169,8 @@ async function armSide(page, side, visible = true) {
   const toggle = page.locator(parent + ' > #armView #toggleArmView')
   await toggle.waitFor({ state: 'visible' })
   assert.equal(await toggle.getAttribute('aria-expanded'), String(visible))
+  assert.equal(await page.locator('#armHeading').innerText(), '3D view')
+  assert.equal(await toggle.getAttribute('aria-label'), visible ? 'Hide 3D view' : 'Show 3D view')
   assert.equal(await page.locator('#armView').count(), 1)
   assert.equal(await page.locator('#armLeft').isVisible(), docked)
   for (const id of ['moveArmView', 'armViewport', 'armReadings']) {
@@ -193,7 +195,7 @@ async function armSide(page, side, visible = true) {
   const canvas = page.locator(parent + ' > #armView #armCanvas[data-rendered="true"]')
   await canvas.waitFor({ state: 'visible', timeout: 10000 })
   const destination = side === 'left' ? 'right' : 'left'
-  assert.equal(await page.locator('#moveArmView').getAttribute('aria-label'), 'Move arm view to ' + destination + ' panel')
+  assert.equal(await page.locator('#moveArmView').getAttribute('aria-label'), 'Move 3D view to ' + destination + ' panel')
   assert(await page.locator('#armSpace').evaluate(c => c.width > 0 && c.height > 0))
 }
 
