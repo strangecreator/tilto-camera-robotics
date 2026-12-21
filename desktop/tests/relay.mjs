@@ -102,6 +102,15 @@ async function startPhone(page, server) {
         micBlocked = false
         return Promise.reject(new DOMException('Denied', 'NotAllowedError'))
       }
+      if (constraints.audio) {
+        // A continuous tone makes audio assertions independent of the fake microphone's silent intervals.
+        const context = new AudioContext()
+        const tone = context.createOscillator()
+        const output = context.createMediaStreamDestination()
+        tone.connect(output)
+        tone.start()
+        return context.resume().then(() => output.stream)
+      }
       return capture(constraints)
     }
   })
@@ -117,8 +126,21 @@ async function startPhone(page, server) {
   await page.locator('#start').click()
   await page.waitForSelector('#live', { timeout: 15000 })
   assert.match(await page.locator('#micNotice').textContent(), /^Microphone access blocked/)
-  assert.equal(await page.locator('#mute span').textContent(), 'Retry mic')
-  assert.equal(await page.locator('#flip svg').count(), 1)
+  assert.equal(await page.locator('#mute').getAttribute('aria-label'), 'Retry microphone')
+  const tools = await page.locator('#tools button').evaluateAll(buttons => buttons.map(button => ({
+    icon: !!button.querySelector('svg'),
+    text: button.textContent.trim(),
+    square: button.offsetWidth === button.offsetHeight && button.offsetWidth >= 44,
+    label: button.getAttribute('aria-label')
+  })))
+  assert.deepEqual(tools.map(item => item.label), ['Retry microphone', 'Turn camera off', 'Switch camera'])
+  assert(tools.every(item => item.icon && !item.text && item.square))
+  // A repeated status event must preserve the camera icon while the mic is off.
+  for (let i = 0; i < 2; i++) {
+    await page.locator('#local').dispatchEvent('playing')
+    assert.equal(await page.locator('#videoToggle .slash').isVisible(), false)
+    assert.equal(await page.locator('#mute .slash').isVisible(), true)
+  }
   assert.equal(await page.locator('#live input[readonly]').count(), 2)
 
   async function copy(key) {
@@ -130,6 +152,109 @@ async function startPhone(page, server) {
   }
 
   return { code: await copy('code'), device: await copy('device') }
+}
+
+async function checkVideoToggle(page, phone) {
+  const button = phone.locator('#videoToggle')
+  await phone.evaluate(() => {
+    const local = document.querySelector('#local')
+    const camera = local.srcObject.getVideoTracks()[0]
+    window.beforeOff = { camera, audio: local.srcObject.getAudioTracks()[0], peer: window.sender }
+  })
+  const received = () => page.evaluate(async () => {
+    const report = [...(await window.activePeer.getStats()).values()]
+    return report.find(item => item.type === 'inbound-rtp' && item.kind === 'audio')?.totalSamplesReceived
+  })
+  await page.evaluate(() => { window.beforeOff = window.activePeer })
+  await button.click()
+  await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Camera off')
+  assert(await page.locator('#returnHome').isDisabled())
+  assert(await page.locator('#idle').isVisible())
+  assert(await phone.locator('#placeholder').isVisible())
+  assert(await phone.locator('#videoToggle.off').isVisible())
+  assert(await phone.locator('#flip').isDisabled())
+  assert.equal(await button.getAttribute('aria-label'), 'Turn camera on')
+  assert(await phone.evaluate(() => {
+    const { camera, audio, peer } = window.beforeOff
+    window.dispatchEvent(new Event('focus'))
+    document.dispatchEvent(new Event('visibilitychange'))
+    return camera.readyState === 'ended' && audio.readyState === 'live' && peer.getSenders().some(s => s.track === audio)
+  }))
+
+  // Longer than the normal stall timeout. Intentional camera-off keeps audio and the same peer.
+  const before = await received()
+  await pause(5400)
+  assert((await received()) > before)
+  assert(await phone.evaluate(() => !document.querySelector('#local').srcObject))
+  assert.equal(await page.locator('#connection').textContent(), 'Camera off')
+  await button.click()
+  await phone.waitForFunction(() => document.querySelector('#status').textContent === 'Live')
+  await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Live')
+  assert(await page.evaluate(() => window.activePeer === window.beforeOff))
+  assert(await phone.evaluate(() => {
+    const { audio, peer } = window.beforeOff
+    const stream = document.querySelector('#local').srcObject
+    return stream.getVideoTracks()[0].readyState === 'live' && stream.getAudioTracks()[0] === audio && window.sender === peer
+  }))
+  assert(await page.locator('#returnHome').isDisabled())
+  assert(await phone.locator('#flip').isEnabled())
+  assert.equal(await button.getAttribute('aria-label'), 'Turn camera off')
+}
+
+async function checkAudioJoin(page, phone, invite) {
+  const button = phone.locator('#videoToggle')
+  await button.click()
+  await phone.waitForSelector('#videoToggle.off:enabled')
+
+  async function joinWithAudio() {
+    await page.locator('#link').fill(invite)
+    await page.locator('#join').click()
+    await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Camera off')
+    await page.waitForFunction(() => window.activePeer.connectionState === 'connected')
+    const audio = () => page.evaluate(async () => {
+      const video = document.querySelector('#video')
+      const stats = [...(await window.activePeer.getStats()).values()]
+      const track = stats.find(item => item.type === 'inbound-rtp' && item.kind === 'audio')
+      return {
+        playing: !video.muted && !video.paused,
+        time: video.currentTime,
+        samples: track?.totalSamplesReceived ?? 0,
+        energy: track?.totalAudioEnergy ?? 0
+      }
+    })
+    const start = await audio()
+    await pause(1800)
+    const end = await audio()
+    assert(end.playing && end.time > start.time, 'The receiver must play audio before the first video frame')
+    assert(end.samples > start.samples && end.energy > start.energy, 'The receiver must hear the generated tone')
+    assert.equal(await page.locator('#connection').textContent(), 'Camera off')
+    assert(await page.locator('#returnHome').isDisabled())
+    assert(await phone.locator('#flip').isDisabled())
+  }
+
+  await joinWithAudio()
+  await page.evaluate(() => { window.audioPeer = window.activePeer })
+  await button.click()
+  await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Live')
+  assert(await page.evaluate(() => window.activePeer === window.audioPeer))
+  await page.locator('#leave').click()
+
+  // A new publisher may have no video codec yet. Keep the meeting audio-only until the user taps the camera.
+  await button.click()
+  await phone.waitForSelector('#videoToggle.off:enabled')
+  await phone.evaluate(() => {
+    window.sender.close()
+    window.sender.dispatchEvent(new Event('connectionstatechange'))
+  })
+  await phone.waitForSelector('#videoToggle.off:enabled')
+  assert.equal(await phone.locator('#status').textContent(), 'Camera off')
+  await joinWithAudio()
+  await button.click()
+  await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Live')
+  await page.waitForFunction(() => document.querySelector('#device').textContent === 'Simulated')
+  await phone.locator('#flip').click()
+  await phone.waitForFunction(() => document.querySelector('#status').textContent === 'Live')
+  await page.locator('#leave').click()
 }
 
 async function checkWake(phone) {
@@ -247,7 +372,7 @@ async function exercise(page, invite, phone, server) {
 
   await phone.evaluate(() => { window.videoPeer = window.sender })
   await phone.locator('#mute').click()
-  await phone.waitForFunction(() => document.querySelector('#mute span').textContent === 'Mute mic')
+  await phone.waitForFunction(() => document.querySelector('#mute').title === 'Mute microphone')
   assert(await phone.evaluate(() => window.sender === window.videoPeer))
   assert.equal(await phone.locator('#micNotice').textContent(), '')
   await phone.locator('#mute').click()
@@ -291,6 +416,11 @@ async function exercise(page, invite, phone, server) {
     assert.equal(await page.locator('#audio').textContent(), 'Unmute')
   }
   await page.locator('#audio').click()
+  await page.locator('#enable').click()
+  await page.waitForSelector('#returnHome:enabled')
+
+  await checkVideoToggle(page, phone)
+  await restored()
   await page.locator('#enable').click()
   await page.waitForSelector('#returnHome:enabled')
 
@@ -385,13 +515,15 @@ try {
 
   receiver = await desktop.launch({ executablePath: executable ? resolve(executable) : electron, args, timeout: 18000 })
 
-  await exercise(await receiver.firstWindow({ timeout: 10000 }), code, phone, url)
+  const page = await receiver.firstWindow({ timeout: 10000 })
+  await exercise(page, code, phone, url)
+  await checkAudioJoin(page, phone, code)
   await checkWake(phone)
   await phone.locator('#end').click()
   assert(await phone.evaluate(() => window.screenLock.released))
 
   assert(await phone.locator('#live input').evaluateAll(inputs => inputs.every(input => !input.value)))
-  console.log('PASS device errors, mic retry, wake recovery, both codes, synthetic media, simulated motion, return, peer, picture and control recovery, stop and leave')
+  console.log('PASS device errors, mic retry, camera off/on, wake recovery, both codes, synthetic media, simulated motion, return, peer, picture and control recovery, stop and leave')
 } finally {
   await receiver?.close()
   await camera?.close()

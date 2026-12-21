@@ -26,7 +26,7 @@ The current USB gateway runs alongside the calibrated Mac station. The device pr
    must match the phone website. Older invitations with the server address still work.
 4. To add control, use **Copy code** beside **Arm board code**. Paste it into the
    [device gateway](controller/README.md) prompt. This code includes the relay address. The camera works independently of pairing.
-5. On the receiver, compare **None** and **Steady**. The initial steady setting uses 90% strength, 180 ms smoothing and
+5. On the receiver, toggle **Stabilization** to compare the original and stabilized video. The defaults are 90% strength, 180 ms smoothing and
    7% crop on each edge. A larger crop gives the filter more room to move. A smaller crop keeps more of the picture.
 6. Stop movement before leaving. **Leave** disconnects one viewer. **End meeting** on the phone ends the session for everyone.
 
@@ -38,8 +38,12 @@ For a first camera test the phone alone is enough. Perform motion checks with a 
 ### Phone controls
 
 The browser requests camera and microphone access separately. If the microphone fails, video continues.
-Use **Retry mic** after checking the microphone permission for this site and for the browser in system settings.
-Starting with **Microphone** unchecked defers the first audio request until **Unmute mic**.
+Tap the microphone icon to mute, unmute or retry after changing permissions.
+Starting with **Microphone** unchecked defers the first audio request until you tap that icon.
+
+The middle camera button stops capture and keeps the meeting and microphone connected.
+Tap it again to resume with the same lens. The right button switches between the front and rear cameras.
+While the camera is off, the receiver covers the picture and pauses motion. Select **Acquire** once video is live again.
 
 The phone requests a screen wake lock during capture and releases it when the meeting ends.
 After the page returns to the foreground, it checks preview, capture and encoding for 2.5 seconds.

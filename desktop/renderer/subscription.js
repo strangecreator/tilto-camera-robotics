@@ -1,4 +1,4 @@
-import { negotiate } from '/shared/meeting.js'
+import { api, negotiate } from '/shared/meeting.js'
 
 // Allow the sender's 60 s recovery window plus one final round trip.
 const recoveryWindow = 75000
@@ -12,6 +12,7 @@ export function subscription(room, handlers, diagnostics) {
   let current,
     retry,
     closed = false,
+    cameraSupported = true,
     recovering = 0,
     attempts = 0
   let visibleSince = performance.now()
@@ -27,7 +28,7 @@ export function subscription(room, handlers, diagnostics) {
 
   function pause(reason, gap) {
     current.streak = 0
-    if (!current.seen || current.phase === reason) return
+    if (!current.seen || current.phase === 'off' || current.phase === reason) return
 
     current.phase = reason
     diagnostics.event(reason, gap === undefined ? {} : { gap: Math.round(gap) })
@@ -37,6 +38,49 @@ export function subscription(room, handlers, diagnostics) {
         ? 'Video is slow. Keep the camera page in the foreground on the phone and check its preview.'
         : 'Waiting for the camera feed to resume.'
     )
+  }
+
+  function playTracks(leg) {
+    // When joining during a pause, Chromium waits for a first video frame before starting audio.
+    const audioOnly = leg.phase === 'off' && !leg.seen
+    const stream = audioOnly ? new MediaStream(leg.stream.getAudioTracks()) : leg.stream
+    if (stream.getTracks().length) handlers.play(stream)
+  }
+
+  // Camera status is optional on older relays. Live video needs no polling.
+  async function checkCamera(leg) {
+    const now = performance.now()
+    if (!cameraSupported || leg.checking || now < leg.nextCheck) return
+    leg.nextCheck = now + 1000
+    leg.checking = true
+
+    try {
+      const url = room.origin + '/stream/v1/' + room.id + '/camera'
+      const signal = AbortSignal.any([leg.abort.signal, AbortSignal.timeout(2500)])
+      const { off } = await api(url, 'GET', null, room.viewToken, signal)
+      if (current !== leg || typeof off !== 'boolean' || off === (leg.phase === 'off')) return
+
+      leg.started = performance.now()
+      leg.lastFrame = leg.streak = 0
+      leg.phase = off ? 'off' : 'joining'
+      if (off) {
+        if (!leg.seen) playTracks(leg)
+        diagnostics.event('pause', { reason: 202 })
+        handlers.wait('Camera off', 'The sender turned off the camera. Motion is paused.')
+      } else if (leg.video?.readyState !== 'live') {
+        // A late join may have negotiated only audio. Obtain the video track once.
+        reconnect(leg)
+      } else {
+        if (!leg.seen) playTracks(leg)
+        handlers.wait('Resuming', 'Waiting for fresh video from the phone.')
+      }
+    } catch (error) {
+      if (current !== leg) return
+      if ([404, 405].includes(error.status) && leg.phase !== 'off') cameraSupported = false
+      else diagnostics.event('error', { reason: 202, code: error.status || 0 })
+    } finally {
+      leg.checking = false
+    }
   }
 
   function discard() {
@@ -86,6 +130,8 @@ export function subscription(room, handlers, diagnostics) {
     const leg = {
       abort: new AbortController(),
       started: performance.now(),
+      nextCheck: 0,
+      stream: new MediaStream(),
       pc,
       phase: 'joining',
       seen: false,
@@ -94,12 +140,12 @@ export function subscription(room, handlers, diagnostics) {
     }
     current = leg
     diagnostics.watch(pc)
-    const stream = new MediaStream()
 
     pc.ontrack = (event) => {
       if (current !== leg) return
-      stream.addTrack(event.track)
-      handlers.play(stream)
+      if (event.track.kind === 'video') leg.video = event.track
+      leg.stream.addTrack(event.track)
+      playTracks(leg)
     }
 
     pc.onconnectionstatechange = () => {
@@ -112,7 +158,7 @@ export function subscription(room, handlers, diagnostics) {
     }
 
     try {
-      await negotiate(pc, room, leg.abort.signal)
+      await Promise.all([negotiate(pc, room, leg.abort.signal), checkCamera(leg)])
       if (leg === current) handlers.start()
     } catch (error) {
       reconnect(leg, error)
@@ -120,18 +166,19 @@ export function subscription(room, handlers, diagnostics) {
   }
 
   function frame(now) {
-    if (current?.pc.connectionState !== 'connected' || document.hidden) return false
+    if (current?.pc.connectionState !== 'connected' || current.phase === 'off' || document.hidden) return false
+    if (now < current.started) return false
     diagnostics.frame(now)
 
     // A delayed watchdog can miss the gap when a new frame and the timer run together.
     const gap = current.lastFrame ? now - current.lastFrame : 0
     if (gap >= staleAfter || (current.phase === 'joining' && gap >= recoveryGap)) pause('slow', gap)
-    current.lastFrame = now
-    if (!current.seen) {
+    if (!current.lastFrame) {
+      handlers.picture(!current.seen)
       current.seen = true
       recovering = attempts = 0
-      handlers.picture()
     }
+    current.lastFrame = now
 
     // Keep displaying sparse video while waiting for a steady sequence before accepting control.
     if (current.phase === 'live') return true
@@ -156,8 +203,15 @@ export function subscription(room, handlers, diagnostics) {
   }
 
   const watchdog = setInterval(() => {
-    if (document.hidden && current?.pc.connectionState === 'connected') return
     const now = performance.now()
+    const connected = current?.pc.connectionState === 'connected'
+    if (connected && current.phase === 'off') {
+      recovering = attempts = 0
+      current.started = now
+      if (!document.hidden) void checkCamera(current)
+      return
+    }
+    if (document.hidden && connected) return
     if (recovering && now - recovering > recoveryWindow) {
       diagnostics.event('error', { attempt: attempts })
       return handlers.end('Could not restore the stream. Check the phone and network, then rejoin.')
@@ -169,7 +223,8 @@ export function subscription(room, handlers, diagnostics) {
       diagnostics.event('stall', { gap: Math.round(elapsed) })
       return reconnect(current)
     }
-    if (current.lastFrame && elapsed >= staleAfter && current.pc.connectionState === 'connected') pause('slow', elapsed)
+    if (connected && elapsed >= staleAfter && current.lastFrame) pause('slow', elapsed)
+    if (connected && (elapsed >= staleAfter || current.phase === 'slow')) void checkCamera(current)
   }, 150)
 
   document.addEventListener('visibilitychange', visibility)

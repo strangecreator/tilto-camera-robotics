@@ -180,6 +180,8 @@ func (s *relay) routes() http.Handler {
 	mux.HandleFunc("POST /meetings/v1", s.create)
 	mux.HandleFunc("DELETE /meetings/v1/{id}", s.end)
 	mux.HandleFunc("POST /stream/v1/{id}/{role}", s.negotiate)
+	mux.HandleFunc("POST /stream/v1/{id}/camera", s.camera)
+	mux.HandleFunc("GET /stream/v1/{id}/camera", s.camera)
 	const diagnostics = "POST /stream/v1/{id}/{role}/diagnostics"
 	mux.HandleFunc(diagnostics, s.diagnostics)
 	mux.HandleFunc("GET /control/v1/{id}/{role}", s.control)

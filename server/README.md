@@ -59,6 +59,8 @@ all published folders. Publish only trusted files, with no symlinks to private d
 | `DELETE /meetings/v1/{id}` | Publisher bearer | End meeting, close peers and invalidate credentials |
 | `POST /stream/v1/{id}/publish` | Publisher bearer | Submit the camera WebRTC offer |
 | `POST /stream/v1/{id}/subscribe` | Viewer bearer | Submit the receiver WebRTC offer |
+| `POST /stream/v1/{id}/camera` | Publisher bearer | Set the camera state independently of the microphone |
+| `GET /stream/v1/{id}/camera` | Viewer bearer | Read the publisher's camera setting |
 | `POST /stream/v1/{id}/publish/diagnostics` | Publisher bearer | Report camera capture and transmission events |
 | `POST /stream/v1/{id}/subscribe/diagnostics` | Viewer bearer | Report reception, decoding and display events |
 | `GET /control/v1/{id}/device` | Device token | WebSocket upgrade for the controller gateway |
@@ -79,8 +81,17 @@ It keeps no recording. The desktop applies stabilization after decoding.
 
 The first video packets select VP8 or H.264. The relay forwards that codec to each viewer and requests keyframes for new viewers.
 Audio uses Opus. The phone reserves an audio sender even when it starts with the microphone off.
-**Unmute mic** and **Retry mic** attach the microphone to that sender, preserving the existing connection. The relay omits the
+Tapping the microphone icon attaches audio to that sender and preserves the existing connection. The relay omits the
 video orientation extension so the camera encodes the intended orientation in the pixels.
+
+Send `{"off":true}` to stop forwarding video or `{"off":false}` to resume. Both camera endpoints return the current setting
+in the same format. It defaults to false and persists across publisher reconnects. A pause keeps audio and WebRTC connected,
+drops queued commands and sends offline presence to the gateway and operator. Control stays paused until the connected
+publisher sends a video frame boundary again. The receiver must also wait for fresh decoded frames and new operator input.
+
+Viewers can join during a pause. Once the relay knows the video codec, the same peer carries video when the camera resumes.
+If the publisher reconnects with the camera off, the relay can negotiate audio first. The answer then has `a=inactive` for video.
+When the camera resumes, those audio-only viewers must subscribe again to negotiate video after the first packet arrives.
 
 HTTP 409 means the camera is already publishing or the viewer is waiting for its first video packets. A viewer can retry with a short delay.
 Other failures include 401 for a missing creator key, 403 for denied access, 404 for an expired room, 429 for rate or viewer limits,

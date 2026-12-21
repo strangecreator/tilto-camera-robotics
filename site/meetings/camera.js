@@ -24,7 +24,8 @@ const failure = {
   cameraRestart: 112,
   micPermission: 113,
   micCapture: 114,
-  micSender: 115
+  micSender: 115,
+  cameraSwitch: 116
 }
 
 function recordError(active, reason, error) {
@@ -53,15 +54,17 @@ function deviceError(device, error) {
   return `${device} unavailable. Check your device and try again.`
 }
 
-function micButton(label) {
-  el('mute').querySelector('span').textContent = label
-  el('mute').classList.toggle('off', label !== 'Mute mic')
+function iconButton(id, label, off) {
+  const button = el(id)
+  button.title = label
+  button.setAttribute('aria-label', label)
+  button.classList.toggle('off', Boolean(off))
 }
 
 function reportMic(active, message) {
   if (active !== session) return
   el('micNotice').textContent = message
-  micButton(message ? 'Retry mic' : 'Mute mic')
+  iconButton('mute', message ? 'Retry microphone' : 'Mute microphone', !!message)
 }
 
 async function openMic(active) {
@@ -74,7 +77,7 @@ async function openMic(active) {
   } catch (error) {
     if (active !== session) return
     recordError(active, blocked(error) ? failure.micPermission : failure.micCapture, error)
-    reportMic(active, deviceError('Microphone', error) + ' Video only.')
+    reportMic(active, deviceError('Microphone', error) + ' Tap the microphone to retry.')
     return
   }
 
@@ -90,7 +93,7 @@ async function openMic(active) {
       track.stop()
       if (active !== session) return
       recordError(active, failure.micSender, error)
-      reportMic(active, 'Microphone disconnected. Retry when the camera is live.')
+      reportMic(active, 'Microphone disconnected. Retry when the meeting reconnects.')
       return
     }
     active.log.event('unmute', { reason: 2 })
@@ -102,7 +105,7 @@ async function openMic(active) {
   track.addEventListener('ended', () => {
     if (active !== session || !active.stream.getAudioTracks().includes(track)) return
     active.stream.removeTrack(track)
-    reportMic(active, 'Microphone disconnected. Video only.')
+    reportMic(active, 'Microphone disconnected. Tap the microphone to retry.')
   }, { once: true })
 }
 
@@ -178,6 +181,7 @@ function end(message, closing = false) {
   el('liveNotice').textContent = el('micNotice').textContent = ''
   active.abort.abort()
   clearTimeout(active.deadline)
+  clearTimeout(active.cameraRetry)
   clearTimeout(active.retry)
   clearTimeout(active.relock)
   clearTimeout(active.cameraCheck)
@@ -280,7 +284,7 @@ async function frameSample(active) {
 // so revoking access or throttling a tab cannot cause a repeated restart loop.
 function checkCamera(active) {
   clearTimeout(active.cameraCheck)
-  if (session !== active || document.hidden || active.flipping || active.needsTap) return
+  if (session !== active || document.hidden || active.flipping || active.cameraOff || active.needsTap) return
 
   const camera = active.stream.getVideoTracks()[0]
   const peer = active.peer
@@ -330,7 +334,7 @@ function resumePreview(event) {
   }
 
   stayAwake()
-  if (active.flipping) return
+  if (active.flipping || active.cameraOff) return
   if (active.needsTap) {
     if (event?.type === 'click') replaceCamera(active, active.lens)
     return
@@ -353,19 +357,22 @@ function resumePreview(event) {
 
 function cameraStatus(active) {
   const connected = active.peer?.pc.connectionState === 'connected'
-  el('flip').disabled = !connected || active.flipping
+  el('flip').disabled = !connected || active.flipping || active.cameraOff || active.needsTap
+  el('videoToggle').disabled = active.flipping || (!connected && active.cameraOff)
+  const off = active.cameraOff || active.needsTap
+  iconButton('videoToggle', off ? 'Turn camera on' : 'Turn camera off', off)
 
   const camera = active.stream.getVideoTracks()[0]
   const paused =
     document.hidden || el('local').paused || active.flipping || active.needsTap ||
     camera?.readyState !== 'live' || !camera.enabled || camera.muted
   const live = connected && !paused && !active.checking
-  el('flip').classList.toggle('off', !live)
   if (active.live !== live) active.log.event(live ? 'live' : 'pause')
   active.live = live
 
   if (active.needsTap) status('Tap to retry')
   else if (!connected) status(active.peer && el('live').hidden && !active.retries ? 'Connecting' : 'Reconnecting')
+  else if (active.cameraOff) status('Camera off')
   else if (paused) status('Camera paused')
   else if (active.checking) status('Resuming camera')
   else status('Live', true)
@@ -411,7 +418,7 @@ function retry(active, peer, error) {
 
 async function publish(active) {
   if (active !== session || active.peer || active.flipping) return
-  if (active.stream.getVideoTracks()[0]?.readyState !== 'live') return checkCamera(active)
+  if (!active.cameraOff && active.stream.getVideoTracks()[0]?.readyState !== 'live') return checkCamera(active)
 
   let pc
   try {
@@ -444,6 +451,15 @@ async function publish(active) {
 
   try {
     const rate = active.height === 1080 ? 5000000 : active.height === 720 ? 3000000 : 1400000
+    // Keep an empty sender across a reconnect so only the operator can reopen the camera.
+    if (active.cameraOff) {
+      pc.addTransceiver('video', {
+        direction: 'sendonly',
+        streams: [active.stream],
+        sendEncodings: [{ maxBitrate: rate, maxFramerate: 30 }]
+      })
+    }
+
     // Reserve an audio sender so Retry mic can attach without renegotiating.
     if (!active.stream.getAudioTracks().length) {
       pc.addTransceiver('audio', { direction: 'sendonly', streams: [active.stream] })
@@ -465,6 +481,8 @@ async function start() {
     height: Number(el('quality').value),
     retries: 0,
     flipping: false,
+    cameraOff: false,
+    needsTap: false,
     live: false
   }
   session = active
@@ -488,7 +506,7 @@ async function start() {
     stayAwake()
     preview(active)
     el('placeholder').hidden = true
-    micButton('Unmute mic')
+    iconButton('mute', 'Unmute microphone', true)
     el('mute').disabled = false
     if (active.useMic) {
       status('Opening mic')
@@ -532,21 +550,95 @@ async function start() {
   }
 }
 
+function videoSender(peer) {
+  return peer?.pc.getTransceivers().find((item) => item.receiver.track.kind === 'video')?.sender
+}
+
+async function signalCamera(active, off) {
+  const url = '/stream/v1/' + active.room.id + '/camera'
+  const timeout = new AbortController()
+  const cancel = () => timeout.abort()
+  const timer = setTimeout(cancel, 4000)
+  active.abort.signal.addEventListener('abort', cancel, { once: true })
+  try {
+    await api(url, 'POST', { off }, active.room.publishToken, timeout.signal)
+    return true
+  } catch (error) {
+    if (active === session) recordError(active, failure.cameraSwitch, error)
+    return false
+  } finally {
+    clearTimeout(timer)
+    active.abort.signal.removeEventListener('abort', cancel)
+  }
+}
+
+function announceOff(active) {
+  // A retry can still be in flight when the user asks to turn video back on.
+  active.offRequest = signalCamera(active, true).then((accepted) => {
+    if (accepted || session !== active || !active.cameraOff) return
+    active.cameraRetry = setTimeout(() => announceOff(active), 3000)
+  })
+  return active.offRequest
+}
+
+async function turnOffCamera(active) {
+  const peer = active.peer
+  active.cameraOff = true
+  active.flipping = true
+  active.checking = active.needsTap = false
+  clearTimeout(active.cameraCheck)
+  active.log.event('mute', { reason: failure.cameraSwitch })
+
+  const video = el('local')
+  if (active.preview !== undefined) video.cancelVideoFrameCallback(active.preview)
+  active.preview = undefined
+  video.srcObject = null
+  el('placeholder').hidden = false
+
+  for (const track of active.stream.getVideoTracks()) {
+    active.stream.removeTrack(track)
+    track.stop()
+  }
+  active.log.track(null)
+  cameraStatus(active)
+
+  // Hardware capture is already stopped. The microphone stays on the same connection.
+  const sent = announceOff(active)
+  try {
+    await videoSender(peer)?.replaceTrack(null)
+  } catch (error) {
+    if (active === session) recordError(active, failure.cameraSwitch, error)
+  }
+  await sent
+  active.flipping = false
+  if (active !== session) return
+  cameraStatus(active)
+  if (!active.peer) publish(active)
+}
+
+el('videoToggle').onclick = () => {
+  const active = session
+  if (!active?.room || active.flipping) return
+  notify('')
+  if (active.cameraOff || active.needsTap) replaceCamera(active, active.lens, true)
+  else turnOffCamera(active)
+}
+
 el('flip').onclick = () => {
   const active = session
-  if (active?.peer?.pc.connectionState === 'connected') {
+  if (active?.peer?.pc.connectionState === 'connected' && !active.cameraOff) {
     replaceCamera(active, active.lens === 'environment' ? 'user' : 'environment')
   }
 }
 
-async function replaceCamera(active, target) {
-  if (active !== session || document.hidden || active.flipping) return
+async function replaceCamera(active, target, manual = false) {
+  if (active !== session || document.hidden || active.flipping || (active.cameraOff && !manual)) return
 
   const peer = active.peer
   const old = active.stream.getVideoTracks()[0]
-  const sender = peer?.pc.getSenders().find((s) => s.track === old)
+  const sender = videoSender(peer)
   const same = target === active.lens
-  const reason = same ? failure.cameraRestart : failure.flip
+  const reason = active.cameraOff ? failure.cameraSwitch : same ? failure.cameraRestart : failure.flip
   const video = constraints(target, active.height)
   if (same && active.device) video.deviceId = { exact: active.device }
 
@@ -571,10 +663,27 @@ async function replaceCamera(active, target) {
     replacement = stream.getVideoTracks()[0]
     if (active !== session) return replacement.stop()
 
+    if (active.cameraOff) {
+      await active.offRequest
+      if (active !== session) return replacement.stop()
+      clearTimeout(active.cameraRetry)
+      const accepted = await signalCamera(active, false)
+      if (active !== session) return replacement.stop()
+      if (!accepted) {
+        replacement.stop()
+        notify('Camera is off. Check the connection and tap the camera to retry.')
+        void announceOff(active)
+        return
+      }
+      active.cameraOff = false
+      active.log.event('unmute', { reason: failure.cameraSwitch })
+    }
+
     if (old) active.stream.removeTrack(old)
     active.stream.addTrack(replacement)
     observeTrack(replacement, active)
     active.lens = el('lens').value = target
+    el('placeholder').hidden = true
     preview(active)
 
     // A handoff during the permission prompt can retire the original sender.
@@ -588,11 +697,12 @@ async function replaceCamera(active, target) {
         retry(active, peer)
       }
     }
-  } catch {
+  } catch (error) {
     replacement?.stop()
     if (active === session) {
-      recordError(active, reason)
-      requireCameraTap(active)
+      recordError(active, reason, error)
+      if (active.cameraOff) notify(deviceError('Camera', error))
+      else requireCameraTap(active)
     }
   } finally {
     active.flipping = false
@@ -623,7 +733,7 @@ el('mute').onclick = async () => {
 
   track.enabled = !track.enabled
   active.log.event(track.enabled ? 'unmute' : 'mute', { reason: 2 })
-  micButton(track.enabled ? 'Mute mic' : 'Unmute mic')
+  iconButton('mute', track.enabled ? 'Mute microphone' : 'Unmute microphone', !track.enabled)
 }
 
 for (const button of document.querySelectorAll('[data-copy]')) {

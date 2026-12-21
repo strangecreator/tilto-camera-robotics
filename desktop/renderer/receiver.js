@@ -25,11 +25,12 @@ function connection(text, kind = '') {
   el('connection').className = 'tag ' + kind
 }
 
-function standby(title, hint) {
+function standby(title, hint, covered = false) {
   el('videoNotice').hidden = true
   el('emptyTitle').textContent = title
   el('emptyHint').textContent = hint
   stage.classList.remove('streaming')
+  stage.classList.toggle('covered', covered)
   el('idle').hidden = false
 }
 
@@ -68,6 +69,7 @@ function audio() {
 
 async function play(stream) {
   if (video.srcObject !== stream) video.srcObject = stream
+  if (stream.getAudioTracks().length) el('audio').disabled = false
   try {
     await video.play()
   } catch {
@@ -105,11 +107,11 @@ function subscribe(room) {
     {
       play,
       start: output.start,
-      picture() {
+      picture(first) {
         el('idle').hidden = true
+        stage.classList.remove('covered')
         stage.classList.add('streaming')
-        el('audio').disabled = false
-        arm.connect(room)
+        if (first) arm.connect(room)
       },
       live() {
         el('videoNotice').hidden = true
@@ -123,6 +125,11 @@ function subscribe(room) {
         if (state === 'Paused') {
           el('videoHint').textContent = hint
           el('videoNotice').hidden = false
+        } else if (state === 'Camera off' || state === 'Resuming') {
+          standby(state, hint, true)
+          el('resolution').textContent = ''
+          el('tracking').textContent = 'Waiting for video'
+          output.reset()
         } else {
           standby('Reconnecting…', hint)
         }
@@ -175,17 +182,17 @@ function sliders() {
   }
 }
 
-function steady() {
-  for (const button of el('steady').querySelectorAll('button')) {
-    button.setAttribute('aria-pressed', String(settings.steady === button.dataset.value))
-  }
-  el('filters').hidden = settings.steady === 'raw'
+function showStabilization() {
+  const enabled = settings.steady === 'steady'
+  const toggle = el('steady')
+  toggle.setAttribute('aria-checked', String(enabled))
+  toggle.querySelector('span').textContent = enabled ? 'On' : 'Off'
+  el('filters').hidden = !enabled
 }
 
-el('steady').onclick = (event) => {
-  if (!event.target.dataset.value) return
-  settings.steady = event.target.dataset.value
-  steady()
+el('steady').onclick = () => {
+  settings.steady = settings.steady === 'steady' ? 'raw' : 'steady'
+  showStabilization()
   save(message)
   output.reset()
 }
@@ -259,7 +266,7 @@ el('version').textContent = desktop ? 'TILTO ' + desktop.version : 'Browser rece
 el('updates').hidden = !desktop
 el('feed').disabled = !desktop
 sliders()
-steady()
+showStabilization()
 apply()
 check()
 setInterval(check, 6 * 60 * 60 * 1000)

@@ -44,7 +44,7 @@ func (s *relay) peer(source *publication) (*webrtc.PeerConnection, error) {
 		return nil, err
 	}
 
-	if source != nil {
+	if source != nil && source.video != nil {
 		if err := engine.RegisterCodec(source.codec, webrtc.RTPCodecTypeVideo); err != nil {
 			return nil, err
 		}
@@ -119,9 +119,11 @@ func (m *room) forward(p *publication, remote *webrtc.TrackRemote) {
 		packet.Extension = false
 		packet.Extensions = nil
 		packet.ExtensionProfile = 0
-		err = local.WriteRTP(packet)
 		if video {
+			err = m.sendVideo(p, packet)
 			traffic.add(len(packet.Payload), packet.Marker, err)
+		} else {
+			_ = local.WriteRTP(packet)
 		}
 	}
 }
@@ -180,6 +182,7 @@ func replaceable(state webrtc.PeerConnectionState) bool {
 
 func (m *room) watch(pc *webrtc.PeerConnection, p *publication, publish bool) {
 	role := mediaRole(publish)
+	hasVideo := p.video != nil
 	started := time.Now()
 
 	// The deadline belongs to the initial handshake only. A peer can be
@@ -204,7 +207,7 @@ func (m *room) watch(pc *webrtc.PeerConnection, p *publication, publish bool) {
 					m.setMediaPausedLocked(pc.ConnectionState() != webrtc.PeerConnectionStateConnected)
 				}
 				m.mu.Unlock()
-			} else if state == webrtc.PeerConnectionStateConnected {
+			} else if hasVideo && state == webrtc.PeerConnectionStateConnected {
 				p.requestKeyframe()
 			}
 		case webrtc.PeerConnectionStateFailed, webrtc.PeerConnectionStateClosed:
@@ -232,7 +235,9 @@ func (s *relay) reserve(m *room, publish, hasAudio bool) (*webrtc.PeerConnection
 		closing := m.clearLocked()
 		go closeAll(closing)
 		p = nil
-	case !publish && (p == nil || p.video == nil):
+	case !publish && p == nil:
+		return nil, errMissing
+	case !publish && p.video == nil && (!m.cameraOff || !hasAudio || p.audio == nil):
 		return nil, errMissing
 	case !publish && len(m.viewers) >= s.cfg.maxViews:
 		return nil, errFull
@@ -270,10 +275,22 @@ func (s *relay) reserve(m *room, publish, hasAudio bool) (*webrtc.PeerConnection
 	return pc, nil
 }
 
-func answer(ctx context.Context, pc *webrtc.PeerConnection, offer webrtc.SessionDescription) (*webrtc.SessionDescription, error) {
+func answer(ctx context.Context, pc *webrtc.PeerConnection, offer webrtc.SessionDescription, publish bool) (*webrtc.SessionDescription, error) {
 	if err := pc.SetRemoteDescription(offer); err != nil {
 		return nil, err
 	}
+	// After a publisher reconnects with its camera off, the first packet has yet to select a codec.
+	// Signal an inactive video section so this audio-only subscriber can rejoin when the camera starts.
+	if !publish {
+		for _, t := range pc.GetTransceivers() {
+			if t.Kind() == webrtc.RTPCodecTypeVideo && t.Sender() == nil {
+				if err := t.Stop(); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+
 	desc, err := pc.CreateAnswer(nil)
 	if err != nil {
 		return nil, err
@@ -389,7 +406,7 @@ func (s *relay) negotiate(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 
-	desc, err := answer(ctx, pc, offer)
+	desc, err := answer(ctx, pc, offer, publish)
 	if err != nil {
 		m.detach(pc)
 		reason := "answer_failed"

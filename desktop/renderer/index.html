@@ -117,10 +117,17 @@
         </section>
         <section>
           <div class="row">
-            <h2>Stabilization</h2>
-            <div class="choice" id="steady">
-              <button data-value="raw">None</button><button data-value="steady">Steady</button>
-            </div>
+            <h2 id="stabilizationLabel">Stabilization</h2>
+            <button
+              id="steady"
+              class="toggle"
+              role="switch"
+              aria-checked="true"
+              aria-labelledby="stabilizationLabel"
+              aria-controls="filters"
+            >
+              <span>On</span>
+            </button>
           </div>
           <div id="filters">
             <div class="row">

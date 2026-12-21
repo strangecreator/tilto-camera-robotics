@@ -150,6 +150,8 @@ func controlFrame(data []byte) []byte {
 }
 
 func (m *room) setMediaPausedLocked(paused bool) {
+	// A connected publisher can have a stopped camera and a working microphone.
+	paused = paused || m.cameraOff || m.awaitingVideo
 	if m.mediaPaused == paused {
 		return
 	}

@@ -30,6 +30,9 @@ type room struct {
 	trace               string
 	reports             map[string]*rate.Limiter
 	mu                  sync.Mutex
+	videoGate           sync.Mutex
+	cameraOff           bool
+	awaitingVideo       bool
 	closed, mediaPaused bool
 	created, idleSince  time.Time
 	source              *publication
