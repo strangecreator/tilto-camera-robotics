@@ -328,6 +328,16 @@ async function checkOrbit(page) {
   await page.mouse.move(x + width * 0.7, y + height * 0.6, { steps: 8 })
   await page.mouse.up()
 
+  const zoom = await page.locator('#resolution').textContent()
+  await page.mouse.wheel(0, -120)
+  await page.locator('#armZoomIn').click()
+  await page.locator('#toggleArmView').click()
+  assert.equal(await canvas.count(), 0)
+  await page.locator('#toggleArmView').click()
+  await page.waitForSelector('#armCanvas[data-rendered="true"]')
+  await page.waitForFunction(() => document.querySelector('#armSource').textContent === 'Simulated')
+  assert.equal((await page.locator('#resolution').textContent()).split('·').at(-1), zoom.split('·').at(-1))
+
   // Include the first heartbeat after pointer release, when buffered mouse deltas would be sent.
   const end = await page.evaluate(() => window.sent.length)
   await page.waitForFunction(n => window.sent.length > n, end)

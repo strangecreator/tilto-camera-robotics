@@ -749,6 +749,13 @@ body:has(#armLeft:not([hidden])) {
 #armLeft .row {
   min-height: 64px;
 }
+#armView:has(#toggleArmView[aria-expanded="false"]) {
+  padding-block: 9px;
+}
+#toggleArmView[aria-expanded="true"] .slash {
+  display: none;
+}
+#toggleArmView,
 #moveArmView {
   display: grid;
   place-items: center;
@@ -760,6 +767,7 @@ body:has(#armLeft:not([hidden])) {
   color: var(--mint);
   margin-right: -5px;
 }
+#toggleArmView:hover,
 #moveArmView:hover {
   background: #203633;
 }
@@ -807,6 +815,33 @@ body:has(#armLeft:not([hidden])) {
 }
 #armCanvas:active {
   cursor: grabbing;
+}
+#armZoom {
+  position: absolute;
+  bottom: 1px;
+  right: 0;
+  display: flex;
+  gap: 1px;
+  background: #2e4440;
+  border-radius: 7px;
+  overflow: hidden;
+  border: 1px solid #2e4440;
+}
+#armZoom button {
+  display: grid;
+  place-items: center;
+  font: 16px/1 var(--mono);
+  width: 27px;
+  height: 25px;
+  padding: 0;
+  background: #11221f;
+  border: 0;
+  border-radius: 0;
+  color: var(--mint);
+  outline-offset: -2px;
+}
+#armZoom button:hover:enabled {
+  background: #203633;
 }
 #armHeight {
   position: absolute;

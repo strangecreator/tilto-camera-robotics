@@ -9,7 +9,8 @@ const root = join(import.meta.dirname, '..')
 const receiverUpdates = new Map([
   ['0.1.1', 'a2572da82b878397c3047be74d7e917eee35ccdb4f19d661188308ed6fd83f35'],
   ['0.1.9', '70cef15f3cfce8dd15c585fd4751fa2c4dce4c763c75197e74e2518a01aabbe7'],
-  ['0.1.10', '57f6e3ad8cfe3fe3729b4ba5da1765b2566b84172eb01ad22fbe6866d4e050aa']
+  ['0.1.10', '57f6e3ad8cfe3fe3729b4ba5da1765b2566b84172eb01ad22fbe6866d4e050aa'],
+  ['0.1.11', '229c3ed1ccb39b83c4cbc9ed2c4daaeda3787517952b026817b8789585c8ebd6']
 ])
 
 function platforms(board) {

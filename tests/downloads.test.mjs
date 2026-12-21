@@ -30,6 +30,7 @@ test('download catalog separates products, uses numeric version order and exclud
   const { root, folder } = await sample(t, name)
   await installer(join(folder, 'Board'), 'Tilto-Board-0.1.8-Setup.exe')
   await installer(join(root, 'Tilto-Board-0.1.9'), board)
+  await installer(join(root, 'Tilto-0.1.100'), 'Tilto-0.1.100-mac-arm64.zip')
   await installer(join(root, 'Tilto-0.1.11'), 'Tilto-0.1.11-mac-arm64.zip')
   await installer(join(root, 'Tilto-0.1.10'), 'Tilto-0.1.10-mac-arm64.zip')
   await installer(join(root, 'Tilto-0.1.1'), 'Tilto-0.1.1-mac-arm64.zip')
@@ -37,7 +38,7 @@ test('download catalog separates products, uses numeric version order and exclud
   await writeFile(join(folder, 'Tilto-0.1.8-win-x64-debug.zip'), bytes)
 
   const result = await releases(root)
-  assert.deepEqual(result.receiver.map(release => release.version), ['0.1.11', '0.1.8'])
+  assert.deepEqual(result.receiver.map(release => release.version), ['0.1.100', '0.1.8'])
   assert.deepEqual(result.receiver[1].files, [{ name, os: 'win', arch: 'x64', bytes: bytes.length, sha256 }])
   assert.deepEqual(result.board.map(release => release.version), ['0.1.9'])
   assert.deepEqual(result.board[0].files, [{ name: board, os: 'win', arch: 'universal', bytes: bytes.length, sha256 }])

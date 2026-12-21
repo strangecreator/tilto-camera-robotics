@@ -21,7 +21,11 @@ The meeting code remains valid until the meeting ends. For connection issues see
 ## Arm view
 
 The white model starts between **Arm** and **Motion**. The arrow beside **Arm view** moves it to a separate left panel and back.
-The app remembers the side. Drag the model to orbit and double-click to reset the viewing angle. Both gestures affect only the model.
+The eye button hides the view, releases its graphics resources and returns the space to the meeting.
+The app remembers visibility and side across launches. A hidden view skips 3D asset loading at startup.
+
+Drag the model to orbit. Scroll or pinch over a joint to zoom there, or use **−** and **+** for centered zoom from 0.5× to 5×.
+Double-click to reset the model angle and zoom. These gestures affect only the model.
 
 **Preview** shows the starting pose. **Live** follows the six joint angles measured by the Board.
 **Simulated** identifies the software gateway. **Last pose** marks the last reading during a telemetry gap.
@@ -29,7 +33,8 @@ The app remembers the side. Drag the model to orbit and double-click to reset th
 The gold scale shows camera height. ΔX, ΔY and ΔZ show displacement from the start in millimetres.
 GAP estimates the smallest clearance above the table using the calibrated moving parts and phone dimensions.
 The mint cone shows camera direction. The XYZ indicator follows your view. The grid lies on the tabletop with lines every 50 mm
-and heavier lines every 200 mm. It thins out near edge-on views. The highlighted mounting edge sits 58 mm behind the base axis.
+and heavier lines every 200 mm. It thins out near edge-on views. The red X axis follows the mounting edge 58 mm behind the base axis.
+The grid origin sits on that edge. The 32 mm tabletop thickness is a visual reference. The Board still measures height from the top surface.
 
 The WebGL 2 renderer uses the full 103-part Variant E model from the movement demo.
 It draws the seven rigid bodies on demand. A software view draws simpler shapes from the same joint data when WebGL 2 is unavailable.

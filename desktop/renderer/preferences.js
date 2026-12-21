@@ -4,6 +4,7 @@ import deployment from './deployment.json' with { type: 'json' }
 
 export const defaults = {
   armSide: 'right',
+  armVisible: true,
   speed: 1,
   steady: 'steady',
   strength: 90,

@@ -43,12 +43,45 @@ function compass(ctx, frame) {
   ctx.globalAlpha = 1
 }
 
+// Only the visual grid uses the mounting edge as its origin. Joint transforms stay in the Board frame.
+const edge = 58
+const thickness = 32
+
+function slab(ctx, project) {
+  const corner = (x, z) => project([x, edge, z])
+  const a = corner(-950, 0)
+  const b = corner(950, 0)
+  const c = corner(950, -thickness)
+  const d = corner(-950, -thickness)
+  const top = corner(0, 0)
+  const bottom = corner(0, -thickness)
+
+  // The face is a projected rectangle. Shade perpendicular to the edge, including during orbit.
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1])
+  if (length < 0.1) return
+  const nx = (a[1] - b[1]) / length
+  const ny = (b[0] - a[0]) / length
+  const depth = (bottom[1] - top[1]) * ny
+  if (Math.abs(depth) < 0.2) return
+  const tint = ctx.createLinearGradient(top[0], top[1], top[0] + nx * depth, top[1] + ny * depth)
+  tint.addColorStop(0, '#78bfae')
+  tint.addColorStop(0.1, '#40786d')
+  tint.addColorStop(0.8, '#244840')
+  tint.addColorStop(1, '#172e2a')
+  ctx.globalAlpha = 0.94
+  ctx.fillStyle = tint
+  ctx.beginPath()
+  ctx.moveTo(a[0], a[1])
+  for (const point of [b, c, d]) ctx.lineTo(point[0], point[1])
+  ctx.closePath()
+  ctx.fill()
+  ctx.globalAlpha = 0.6
+  line(ctx, d, c, '#76a99b', 0.8)
+}
+
 function table(ctx, { project, scale, originX, originY, toward }) {
-  const edge = 58
   const extent = 950
   const corner = (x, y, z = 0) => project([x, y, z])
-  const a = corner(-extent, edge)
-  const b = corner(extent, edge)
 
   if (Math.abs(toward[2]) > 0.01) {
     ctx.save()
@@ -80,21 +113,15 @@ function table(ctx, { project, scale, originX, originY, toward }) {
     if (!i) continue
     ctx.globalAlpha = opacity * (i % 200 ? 0.16 : 0.3)
     line(ctx, corner(i, -850), corner(i, 850), '#94c8be', 0.7)
-    line(ctx, corner(-850, i), corner(850, i), '#94c8be', 0.7)
+    line(ctx, corner(-850, edge + i), corner(850, edge + i), '#94c8be', 0.7)
   }
-  ctx.globalAlpha = 0.65
-  line(ctx, corner(-900, 0), corner(900, 0), colors[0], 1)
+  slab(ctx, project)
+  ctx.globalAlpha = 0.7
   line(ctx, corner(0, -900), corner(0, 900), colors[1], 1)
-  ctx.globalAlpha = 0.46
-  line(ctx, corner(0, 0), corner(0, 0, 740), colors[2], 1)
-
-  const fade = ctx.createRadialGradient(originX, originY, 20 * scale, originX, originY, 600 * scale)
-  fade.addColorStop(0, '#aaffec')
-  fade.addColorStop(1, '#aaffec00')
-  ctx.globalAlpha = 0.85
-  line(ctx, a, b, fade, 1.45)
-  ctx.globalAlpha = 0.33
-  line(ctx, corner(-extent, edge, -16), corner(extent, edge, -16), fade, 0.8)
+  ctx.globalAlpha = 0.52
+  line(ctx, corner(0, edge), corner(0, edge, 740), colors[2], 1)
+  ctx.globalAlpha = 0.95
+  line(ctx, corner(-extent, edge), corner(extent, edge), colors[0], 1.4)
   ctx.globalAlpha = 1
 }
 

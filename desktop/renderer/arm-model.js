@@ -16,11 +16,16 @@ function finishColor({ g, tag }) {
 }
 
 // Batch the original indexed meshes by rigid frame. Each of the seven bodies needs one draw call.
-async function readParts() {
-  const { default: { parts, data } } = await import('./model/arm.json', { with: { type: 'json' } })
+async function readParts(signal) {
+  // A fetch lets the compressed mesh be collected when decoding finishes.
+  const response = await fetch(new URL('./model/arm.json', import.meta.url), { signal })
+  if (!response.ok) throw new Error('Cannot open arm geometry')
+  const { parts, data } = await response.json()
+  signal.throwIfAborted()
   const bytes = Uint8Array.fromBase64(data)
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
   const buffer = await new Response(stream).arrayBuffer()
+  signal.throwIfAborted()
   let offset = 0
 
   const batches = Array.from({ length: 7 }, () => [])
@@ -87,10 +92,16 @@ function fieldOfView(groups) {
   groups[6].add(new T.Line(ray, new T.LineBasicMaterial({ color: 0x98ffe1, transparent: true, opacity: 0.76 })))
 }
 
-export async function createModel(canvas) {
+export async function createModel(canvas, signal) {
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' })
   if (!context) return null
-  const geometry = await readParts()
+  let dispose
+  signal.addEventListener('abort', () => {
+    dispose?.()
+    context.getExtension('WEBGL_lose_context')?.loseContext()
+  }, { once: true })
+  const geometry = await readParts(signal)
+  signal.throwIfAborted()
   const renderer = new T.WebGLRenderer({ canvas, context, alpha: true, antialias: true })
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 3000)
   camera.up.set(0, 0, 1)
@@ -101,6 +112,16 @@ export async function createModel(canvas) {
   geometry.forEach((shape, i) => groups[i].add(new T.Mesh(shape, finish)))
   fieldOfView(groups)
   scene.add(...groups, new T.HemisphereLight(0xf6ffff, 0x607473, 1.45))
+
+  dispose = () => {
+    const materials = new Set()
+    scene.traverse(object => {
+      object.geometry?.dispose()
+      if (object.material) materials.add(object.material)
+    })
+    for (const material of materials) material.dispose()
+    renderer.dispose()
+  }
 
   function light(color, intensity, x, y, z) {
     const source = new T.DirectionalLight(color, intensity)

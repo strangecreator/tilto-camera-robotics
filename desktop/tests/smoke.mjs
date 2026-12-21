@@ -163,21 +163,43 @@ async function checkPairing(page, url) {
   await page.locator('#link').clear()
 }
 
-async function armSide(page, side) {
-  const parent = side === 'left' ? '#armLeft' : '#controls'
-  await page.locator(parent + ' > #armView #armCanvas').scrollIntoViewIfNeeded()
-  const canvas = page.locator(parent + ' > #armView #armCanvas[data-rendered="true"]')
-  await canvas.waitFor({ state: 'visible', timeout: 10000 })
+async function armSide(page, side, visible = true) {
+  const docked = visible && side === 'left'
+  const parent = docked ? '#armLeft' : '#controls'
+  const toggle = page.locator(parent + ' > #armView #toggleArmView')
+  await toggle.waitFor({ state: 'visible' })
+  assert.equal(await toggle.getAttribute('aria-expanded'), String(visible))
   assert.equal(await page.locator('#armView').count(), 1)
-  const destination = side === 'left' ? 'right' : 'left'
-  assert.equal(await page.locator('#moveArmView').getAttribute('aria-label'), 'Move arm view to ' + destination + ' panel')
-  assert(await page.locator('#armSpace').evaluate(c => c.width > 0 && c.height > 0))
-  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tilto.receiver.v1')).armSide), side)
+  assert.equal(await page.locator('#armLeft').isVisible(), docked)
+  for (const id of ['moveArmView', 'armViewport', 'armReadings']) {
+    assert.equal(await page.locator('#' + id).isVisible(), visible, id)
+  }
 
-  if (side === 'right') {
+  const settings = await page.evaluate(() => JSON.parse(localStorage.getItem('tilto.receiver.v1')))
+  assert.equal(settings.armSide, side)
+  assert.equal(settings.armVisible, visible)
+
+  if (!docked) {
     const order = '#controls > section:has(#device) + #armView + section:has(#returnHome)'
     assert.equal(await page.locator(order).count(), 1, 'Arm preview belongs between Arm and Motion')
   }
+
+  if (!visible) {
+    assert.equal(await page.locator('#armCanvas, #armSpace').count(), 0)
+    return
+  }
+
+  await page.locator(parent + ' > #armView #armCanvas').scrollIntoViewIfNeeded()
+  const canvas = page.locator(parent + ' > #armView #armCanvas[data-rendered="true"]')
+  await canvas.waitFor({ state: 'visible', timeout: 10000 })
+  const destination = side === 'left' ? 'right' : 'left'
+  assert.equal(await page.locator('#moveArmView').getAttribute('aria-label'), 'Move arm view to ' + destination + ' panel')
+  assert(await page.locator('#armSpace').evaluate(c => c.width > 0 && c.height > 0))
+}
+
+async function toggleArmView(page, side, visible) {
+  await page.locator('#toggleArmView').click()
+  await armSide(page, side, visible)
 }
 
 async function moveArmView(page, side) {
@@ -208,16 +230,33 @@ async function checkArmView(page) {
   await page.mouse.down()
   await page.mouse.move(x + width * 0.7, y + height * 0.6, { steps: 8 })
   await page.mouse.up()
-  assert(!before.equals(await snapshot()), 'Dragging should rotate the preview')
+  const rotated = await snapshot()
+  assert(!before.equals(rotated), 'Dragging should rotate the preview')
   assert.deepEqual(await joints.allTextContents(), angles)
 
+  await page.locator('#armZoomIn').click()
+  const enlarged = await snapshot()
+  assert(!rotated.equals(enlarged), 'Zoom in should enlarge the arm')
+  await page.locator('#armZoomOut').click()
+  const reduced = await snapshot()
+  assert(!enlarged.equals(reduced), 'Zoom out should reduce the arm')
+
+  await canvas.hover()
+  await page.mouse.wheel(0, -120)
+  assert(!reduced.equals(await snapshot()), 'Wheel input should zoom the preview')
   await canvas.dblclick()
-  assert(before.equals(await snapshot()), 'Double-click should restore the original view')
+  assert(before.equals(await snapshot()), 'Double-click should reset both zoom and orbit')
 
   assert.deepEqual(await joints.allTextContents(), angles)
   assert.equal(await page.evaluate(() => localStorage.getItem('tilto.receiver.v1')), settings)
   assert(await page.locator('#torque').isDisabled())
+
+  await toggleArmView(page, 'right', false)
+  await toggleArmView(page, 'right', true)
   await moveArmView(page, 'left')
+  await toggleArmView(page, 'left', false)
+  await toggleArmView(page, 'left', true)
+  await toggleArmView(page, 'left', false)
 }
 
 async function exercise(url, calls) {
@@ -272,8 +311,16 @@ async function verifyLaunch(url, side) {
 
     const result = await page.evaluate(async () => (await fetch('/receiver/installed.json')).json())
     assert.deepEqual(result, { activated: true })
-    await armSide(page, side)
-    if (side === 'left') await moveArmView(page, 'right')
+    if (side === 'left') {
+      // The update starts hidden. Loading the model is deferred until the previous dock is restored.
+      await armSide(page, side, false)
+      const assets = (await page.requests()).map(request => new URL(request.url()).pathname)
+      assert.deepEqual(assets.filter(path => /\/(arm-model\.js|vendor\/three\..*\.js|model\/arm\.json)$/.test(path)), [])
+      await toggleArmView(page, side, true)
+      await moveArmView(page, 'right')
+    } else {
+      await armSide(page, side)
+    }
 
     await page.locator('#settings').click()
     assert.equal(await page.locator('#server').inputValue(), url)
@@ -308,7 +355,7 @@ try {
   await verifyLaunch(url, 'left')
   await verifyLaunch(url, 'right')
 
-  console.log('PASS isolated renderer, arm preview and placement, loopback request, update cancellation, signed install, activation and persistence')
+  console.log('PASS isolated renderer, arm preview, visibility and placement, loopback request, update cancellation, signed install, activation and persistence')
 } finally {
   server.close()
   await rm(root, { recursive: true, force: true, maxRetries: 5 })
