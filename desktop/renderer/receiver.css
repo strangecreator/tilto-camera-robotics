@@ -181,6 +181,9 @@ button.mint:hover:enabled {
 #joinForm input::placeholder {
   -webkit-text-security: none;
 }
+#join {
+  margin-top: 9px;
+}
 #join,
 #pairArm {
   height: 38px;

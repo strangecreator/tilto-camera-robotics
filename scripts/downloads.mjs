@@ -6,8 +6,10 @@ import { lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 
 const release = /^Tilto-(Board-)?((?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2})$/
 const root = join(import.meta.dirname, '..')
-const update = 'Tilto-0.1.1.asar'
-const updateHash = 'a2572da82b878397c3047be74d7e917eee35ccdb4f19d661188308ed6fd83f35'
+const receiverUpdates = new Map([
+  ['0.1.1', 'a2572da82b878397c3047be74d7e917eee35ccdb4f19d661188308ed6fd83f35'],
+  ['0.1.9', '70cef15f3cfce8dd15c585fd4751fa2c4dce4c763c75197e74e2518a01aabbe7']
+])
 
 function platforms(board) {
   const targets = new Map()
@@ -96,14 +98,16 @@ export async function releases(directory, feed, { product, previous = {} } = {})
       continue
     }
 
-    if (product !== 'board' && version !== '0.1.1') receiver.push(await installers(folder, version, false))
+    if (product !== 'board' && !receiverUpdates.has(version)) receiver.push(await installers(folder, version, false))
   }
 
   if (!receiver.length && !board.length) throw new Error('Select the outputs folder containing the Tilto releases.')
   if (feed && receiver.length) {
-    // The only published 0.1.1 artifact was an update. Its original installer was a local test build.
-    const file = await verify(feed, update, 'update', 'universal', updateHash)
-    receiver.push({ version: '0.1.1', files: [file] })
+    // These versions ship through the in-app updater. Keep the platform download on the latest installer.
+    for (const [version, digest] of receiverUpdates) {
+      const file = await verify(feed, 'Tilto-' + version + '.asar', 'update', 'universal', digest)
+      receiver.push({ version, files: [file] })
+    }
   }
 
   return {
