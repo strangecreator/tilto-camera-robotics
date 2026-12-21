@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="theme-color" content="#0c1918" />
+    <title>Tilto · Meetings</title>
+    <link rel="icon" href="/shared/brand.svg" />
+    <link rel="stylesheet" href="/site.css" />
+    <script type="module" src="/meetings/camera.js"></script>
+  </head>
+  <body class="phone">
+    <header>
+      <a class="wordmark" href="/"><img src="/shared/brand.svg" alt="" />Tilto</a>
+      <div class="signal" id="status">Meetings</div>
+    </header>
+    <main id="capture">
+      <section class="view">
+        <video id="local" playsinline muted autoplay></video>
+        <div id="placeholder">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M19 11h-8v8m34-8h8v8m0 26v8h-8m-26 0h-8v-8" />
+            <circle cx="32" cy="32" r="12" />
+            <circle cx="32" cy="32" r="4" />
+          </svg>
+          <span id="hint">Camera off</span>
+        </div>
+        <div class="tools" hidden id="tools">
+          <button id="mute" type="button">Mute mic</button><button id="flip" type="button">Flip camera</button>
+        </div>
+      </section>
+      <section id="create">
+        <h1>Start a meeting</h1>
+        <p>Share your camera and microphone with the receiver. Keep this page open while streaming.</p>
+        <label class="field"
+          >Camera
+          <select id="lens">
+            <option value="environment">Rear</option>
+            <option value="user">Front</option>
+          </select>
+        </label>
+        <label class="field"
+          >Picture
+          <select id="quality">
+            <option value="720">720p · 30 fps</option>
+            <option value="1080">1080p · 30 fps</option>
+            <option value="480">480p · 30 fps</option>
+          </select>
+        </label>
+        <label class="field">Microphone<input type="checkbox" id="mic" checked /></label>
+        <details id="access">
+          <summary>Server access key</summary>
+          <input
+            id="key"
+            type="password"
+            placeholder="If required by your server"
+            autocomplete="off"
+            aria-label="Server access key"
+          />
+        </details>
+        <button id="start" class="primary">Start meeting <span>→</span></button>
+      </section>
+      <section id="live" hidden>
+        <small>MEETING ID</small>
+        <h1 id="room"></h1>
+        <p>
+          Copy the private link or code into Tilto to watch and control the paired arm. The ID alone identifies the meeting.
+        </p>
+        <div class="actions">
+          <button data-copy="link" class="primary">Copy link</button>
+          <button data-copy="code" title="Enter this code on the same server">Copy code</button>
+        </div>
+        <button class="full" data-copy="watch">Copy view-only link</button>
+        <details>
+          <summary>Pair the arm</summary>
+          <p>Give this separate key to the arm’s controller. Keep it private.</p>
+          <button class="full" data-copy="device">Copy pairing link</button>
+        </details>
+        <button class="end full" id="end">End meeting</button>
+      </section>
+    </main>
+    <section id="invite" hidden>
+      <small>MEETING INVITATION</small>
+      <h1 id="inviteId"></h1>
+      <p>Open Tilto on your computer. Paste this invitation in the meeting field and select Join.</p>
+      <button class="primary" data-copy="link">Copy invitation</button>
+    </section>
+    <p id="notice" role="status"></p>
+  </body>
+</html>

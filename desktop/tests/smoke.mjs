@@ -1,0 +1,140 @@
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
+import assert from 'node:assert/strict'
+import { generateKeyPairSync } from 'node:crypto'
+import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+
+import electron from 'electron'
+import { createPackage } from '@electron/asar'
+import { _electron as desktop } from 'playwright-core'
+
+import { archiveName, signRelease } from '../shell/updates.cjs'
+
+// All credentials, settings, files and server state belong to this temporary app.
+const root = await mkdtemp(join(tmpdir(), 'tilto-smoke-'))
+const project = join(root, 'desktop')
+const assets = join(root, 'assets')
+const { privateKey, publicKey } = generateKeyPairSync('ed25519')
+const nextVersion = '999.0.0'
+
+async function prepare() {
+  await mkdir(project)
+  await cp('package.json', join(project, 'package.json'))
+  await cp('shell', join(project, 'shell'), { recursive: true })
+  await cp('renderer', join(project, 'renderer'), { recursive: true })
+  await cp('../shared', join(root, 'shared'), { recursive: true })
+  await writeFile(join(project, 'shell/publisher.pub'), publicKey.export({ type: 'spki', format: 'pem' }))
+
+  await cp('renderer', join(assets, 'receiver'), { recursive: true })
+  await cp('../shared', join(assets, 'shared'), { recursive: true })
+  await writeFile(join(assets, 'receiver/installed.json'), JSON.stringify({ activated: true }))
+
+  const file = join(root, 'candidate.asar')
+  await createPackage(assets, file)
+
+  const bytes = await readFile(file)
+  const release = signRelease(nextVersion, bytes, privateKey)
+
+  return { bytes, release }
+}
+
+async function start() {
+  const instance = await desktop.launch({
+    executablePath: electron,
+    args: [`--user-data-dir=${join(root, 'profile')}`, project],
+    timeout: 15000
+  })
+
+  try {
+    const page = await instance.firstWindow({ timeout: 10000 })
+    await page.waitForLoadState('load')
+    await page.waitForFunction(() => window.tiltoDesktop && document.querySelector('#join'), null, { timeout: 5000 })
+
+    return { instance, page }
+  } catch (error) {
+    await instance.close()
+    throw error
+  }
+}
+
+async function exercise(url, calls) {
+  const { instance, page } = await start()
+
+  try {
+    const actual = await page.evaluate(async base => {
+      const library = await import('/shared/meeting.js')
+      const available = await window.tiltoDesktop.checkUpdate(base + '/updates/')
+      const status = await fetch(base + '/test').then(response => response.text())
+
+      return [location.origin, isSecureContext, typeof window.require, typeof window.process, typeof library.parseInvite, available.version, status]
+    }, url)
+
+    assert.deepEqual(actual, ['tilto://app', true, 'undefined', 'undefined', 'function', nextVersion, 'ready'])
+    assert.equal(calls.length, 2)
+
+    await instance.evaluate(({ dialog }) => {
+      dialog.showMessageBox = async () => ({ response: 1 })
+    })
+
+    assert.equal(await page.evaluate(() => window.tiltoDesktop.installUpdate()), false)
+    assert.equal(calls.length, 2)
+
+    await instance.evaluate(({ dialog, app }) => {
+      dialog.showMessageBox = async () => ({ response: 0 })
+
+      // The test runner controls both application processes.
+      const quit = app.quit
+      app.relaunch = () => {}
+      app.quit = () => { app.quit = quit }
+    })
+
+    assert.equal(await page.evaluate(() => window.tiltoDesktop.installUpdate()), true)
+    assert.equal(calls.length, 3)
+  } finally {
+    await instance.close()
+  }
+}
+
+async function verifyLaunch() {
+  const { instance, page } = await start()
+
+  try {
+    assert.equal(await page.evaluate(() => window.tiltoDesktop.version), nextVersion)
+
+    const result = await page.evaluate(async () => (await fetch('/receiver/installed.json')).json())
+    assert.deepEqual(result, { activated: true })
+  } finally {
+    await instance.close()
+  }
+}
+
+const server = createServer()
+
+try {
+  const { bytes, release } = await prepare()
+  const calls = []
+
+  server.on('request', (request, response) => {
+    calls.push(request.url)
+    response.setHeader('Access-Control-Allow-Origin', 'tilto://app')
+
+    if (request.url === '/updates/latest.json') response.end(JSON.stringify(release))
+    else if (request.url === '/updates/' + archiveName(release)) response.end(bytes)
+    else if (request.url === '/test' && request.headers.origin === 'tilto://app') response.end('ready')
+    else response.writeHead(404).end()
+  })
+
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+
+  await exercise(`http://127.0.0.1:${server.address().port}`, calls)
+  await verifyLaunch()
+  await verifyLaunch()
+
+  console.log('PASS isolated renderer, loopback request, update cancellation, signed install, activation and persistence')
+} finally {
+  server.close()
+  await rm(root, { recursive: true, force: true, maxRetries: 5 })
+}

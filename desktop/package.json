@@ -1,0 +1,31 @@
+{
+  "name": "tilto-receiver",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Control the Tilto camera arm and stabilize live meetings.",
+  "author": "Tilto Camera Robotics",
+  "license": "UNLICENSED",
+  "productName": "Tilto",
+  "main": "shell/launcher.cjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/*.test.mjs",
+    "keygen": "node tools/keygen.mjs",
+    "bundle": "node tools/bundle.mjs",
+    "release": "node tools/release.mjs",
+    "package": "npm run bundle && electron-builder --publish never",
+    "smoke": "node tests/smoke.mjs",
+    "smoke:relay": "node tests/relay.mjs"
+  },
+  "devDependencies": {
+    "@electron/asar": "4.3.4",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  },
+  "overrides": {
+    "minimatch@>=7 <11": "11.0.20",
+    "semver@7": "7.8.6",
+    "tar@7": "8.1.12"
+  }
+}

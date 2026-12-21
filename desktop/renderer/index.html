@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tilto · Receiver</title>
+    <link rel="icon" href="/shared/brand.svg" />
+    <link rel="stylesheet" href="receiver.css" />
+    <script type="module" src="receiver.js"></script>
+  </head>
+  <body>
+    <main id="stage" aria-label="Camera view. Drag to aim and scroll to zoom.">
+      <div id="frame"><video id="video" playsinline autoplay muted></video></div>
+      <div id="idle">
+        <svg class="reticle" viewBox="0 0 124 124" aria-hidden="true">
+          <circle cx="62" cy="62" r="52" stroke-dasharray="1 5" />
+          <path d="M47 22A43 43 0 0 1 102 77M22 47A43 43 0 0 0 77 102" />
+          <path d="M16 62h16m60 0h16M62 16v16m0 60v16" />
+          <path d="M40 48a4 4 0 0 1 4-4h33a4 4 0 0 1 4 4v26a4 4 0 0 1-4 4H44a4 4 0 0 1-4-4Z" />
+          <circle cx="61" cy="61" r="10" />
+        </svg>
+        <h1 id="emptyTitle">Waiting for a camera</h1>
+        <p id="emptyHint">Start a meeting on the phone and paste its link in the panel.</p>
+      </div>
+      <div id="hud" aria-hidden="true">
+        <div class="top left" id="resolution"></div>
+        <div class="top right" id="location"></div>
+        <div class="cross"></div>
+        <div id="heightScale" class="vertical"><b></b></div>
+        <div id="pitchScale" class="vertical"><b></b></div>
+        <div class="bearing">
+          <div id="ruler"></div>
+          <div class="angles">
+            <div>PAN <b id="pan"></b></div>
+            <div>TILT <b id="tilt"></b></div>
+            <div>ROLL <b id="roll"></b></div>
+          </div>
+        </div>
+      </div>
+    </main>
+    <aside>
+      <header>
+        <div class="brand"><img src="/shared/brand.svg" alt="" />Tilto</div>
+        <button id="update" class="mint" hidden>Update</button>
+        <button id="settings" title="Settings" aria-label="Settings" aria-pressed="false">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 7h3m5 0h10M3 17h10m5 0h3" />
+            <circle cx="8.5" cy="7" r="2.5" />
+            <circle cx="15.5" cy="17" r="2.5" />
+          </svg>
+        </button>
+      </header>
+      <div class="scroller" id="controls">
+        <section>
+          <div class="row">
+            <h2>Meeting</h2>
+            <span id="connection" class="tag">Offline</span>
+          </div>
+          <form class="row" id="joinForm">
+            <input
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              id="link"
+              aria-label="Meeting link or code"
+              placeholder="Meeting link or code"
+              required
+            />
+            <button type="submit" class="mint" id="join">Join</button>
+          </form>
+          <div class="row" id="inCall" hidden>
+            <span id="id"></span><button id="audio">Mute</button><button id="leave">Leave</button>
+          </div>
+          <p id="message" role="status" hidden></p>
+        </section>
+        <section>
+          <div class="row">
+            <h2>Arm</h2>
+            <span id="device" class="tag">Unpaired</span>
+          </div>
+          <div class="row">
+            <button id="torque" class="flex toggle" role="switch" aria-checked="false" disabled>
+              Torque <span>Off</span>
+            </button>
+            <button id="enable" class="mint" hidden>Acquire</button>
+            <button class="stop" id="stop" disabled>× &nbsp;Stop</button>
+          </div>
+          <p id="armStatus" role="status" hidden></p>
+        </section>
+        <section>
+          <div class="row">
+            <h2>Motion</h2>
+            <button id="look" aria-pressed="false" data-motion>Look</button
+            ><button data-action="reset" data-motion>Reset</button>
+          </div>
+          <div class="row" id="speedLine">
+            <label for="speed">Speed</label>
+            <input type="range" min="0.1" max="1.5" step="0.1" value="1" id="speed" /><output id="rate"></output>
+          </div>
+          <div class="row">
+            <span>Path</span>
+            <div class="choice" id="path">
+              <button data-value="best">Best effort</button><button data-value="straight">Straight</button>
+            </div>
+          </div>
+          <div class="row">
+            <span>Response</span>
+            <div class="choice" id="response">
+              <button data-value="smooth">Smooth</button><button data-value="direct">Direct</button>
+            </div>
+          </div>
+          <div class="banks" id="banks"></div>
+          <div class="row">
+            <button data-motion class="flex" data-action="mark">Set mark</button>
+            <button data-motion class="flex" data-action="glide">Glide back</button>
+          </div>
+          <details id="turn">
+            <summary>J6 turn</summary>
+            <div class="row">
+              <input type="number" id="degrees" min="0.1" step="any" value="360" aria-label="J6 turn in degrees" />°
+              <button data-motion data-turn="-1">Left</button><button data-motion data-turn="1">Right</button>
+            </div>
+          </details>
+        </section>
+        <section>
+          <div class="row">
+            <h2>Stabilization</h2>
+            <div class="choice" id="steady">
+              <button data-value="raw">Raw</button><button data-value="steady">Steady</button>
+            </div>
+          </div>
+          <div id="filters">
+            <div class="row">
+              <label for="strength">Strength</label><input id="strength" type="range" min="0" max="100" /><output></output>
+            </div>
+            <div class="row">
+              <label for="smoothing">Smoothing</label
+              ><input id="smoothing" type="range" min="40" max="600" step="10" /><output></output>
+            </div>
+            <div class="row">
+              <label for="margin">Crop per edge</label><input id="margin" type="range" min="1" max="18" /><output></output>
+            </div>
+            <div class="row"><span id="tracking">Waiting for video</span><button id="defaults">Restore</button></div>
+          </div>
+        </section>
+        <details class="section" id="motors">
+          <summary>Joint travel</summary>
+          <div id="joints"></div>
+        </details>
+        <details class="section">
+          <summary>Shortcuts</summary>
+          <dl>
+            <div>
+              <dt>W / S</dt>
+              <dd>Forward / backward</dd>
+            </div>
+            <div>
+              <dt>A / D</dt>
+              <dd>Slide left / right</dd>
+            </div>
+            <div>
+              <dt>Shift + W / S</dt>
+              <dd>Lift / lower</dd>
+            </div>
+            <div>
+              <dt>← / →</dt>
+              <dd>Roll</dd>
+            </div>
+            <div>
+              <dt>Drag</dt>
+              <dd>Aim camera</dd>
+            </div>
+            <div>
+              <dt>Wheel / + / −</dt>
+              <dd>Local zoom</dd>
+            </div>
+            <div>
+              <dt>R</dt>
+              <dd>Reset arm pose</dd>
+            </div>
+            <div>
+              <dt>Esc</dt>
+              <dd>Stop control and hold</dd>
+            </div>
+          </dl>
+        </details>
+      </div>
+      <form class="scroller" id="preferences" hidden>
+        <section>
+          <h2>Settings</h2>
+          <p>Meeting links include the server address. For a private code, set the server here.</p>
+          <label for="server">Meeting server</label>
+          <input id="server" type="url" autocomplete="off" placeholder="HTTPS origin" />
+          <label for="feed">Update directory</label>
+          <input id="feed" type="url" autocomplete="off" placeholder="Server origin + /updates/" />
+          <p>Leave blank to use the configured meeting server. Only a saved server can supply updates.</p>
+        </section>
+        <section>
+          <h2>Camera view</h2>
+          <label class="row">Show instruments<input type="checkbox" id="instruments" /></label>
+          <label class="row">Fill window<input type="checkbox" id="fill" /></label>
+          <label class="row">Volume<input type="range" id="volume" min="0" max="100" /></label>
+          <label class="row">Mouse sensitivity<input type="range" id="sensitivity" min="0.2" step="0.1" max="2.5" /></label>
+        </section>
+        <section>
+          <div class="row">
+            <button id="cancel" type="button" class="flex">Cancel</button
+            ><button type="submit" class="flex mint">Save</button>
+          </div>
+          <p id="error" role="alert"></p>
+          <div class="row"><span id="version"></span><button id="check" type="button">Check for updates</button></div>
+          <p id="updateStatus" role="status"></p>
+        </section>
+      </form>
+    </aside>
+    <dialog id="question">
+      <h2></h2>
+      <p></p>
+      <div class="row">
+        <button id="back" class="flex">Cancel</button><button id="yes" class="mint flex">Confirm</button>
+      </div>
+    </dialog>
+  </body>
+</html>

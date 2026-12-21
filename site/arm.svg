@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 500" fill="none">
+  <defs>
+    <radialGradient id="glow"><stop stop-color="#28554b"/><stop offset="1" stop-color="#122522" stop-opacity="0"/></radialGradient>
+    <linearGradient id="ceramic" x2=".8" y2="1">
+      <stop stop-color="#fff5de"/><stop offset=".44" stop-color="#e3e1cf"/><stop offset="1" stop-color="#9caea2"/>
+    </linearGradient>
+    <linearGradient id="jade" x2=".5" y2="1">
+      <stop stop-color="#8af5d5"/><stop offset="1" stop-color="#2b8a78"/>
+    </linearGradient>
+    <linearGradient id="beam"><stop stop-color="#82efce" stop-opacity=".3"/><stop offset="1" stop-color="#82efce" stop-opacity="0"/></linearGradient>
+    <g id="joint">
+      <circle r="23" fill="#435a55"/><circle r="21" fill="url(#ceramic)"/><circle r="13" fill="#1e3431"/>
+      <circle r="9" stroke="#99efd5"/><circle r="3" fill="#99efd5"/>
+    </g>
+    <pattern id="grid" width="27" height="27" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#618880" opacity=".4"/></pattern>
+  </defs>
+  <circle cx="270" cy="250" r="250" fill="url(#glow)"/>
+  <rect x="21" y="12" width="486" height="448" fill="url(#grid)"/>
+  <g stroke="#8bdcc2" opacity=".32">
+    <path d="M56 270a196 196 0 0 1 381-65" stroke-dasharray="3 7"/>
+    <path d="M33 270a219 219 0 0 1 411-105M18 436h490M253 405v55"/>
+    <ellipse cx="225" cy="437" rx="162" ry="19"/>
+  </g>
+  <path d="M396 96 539 30v135Z" fill="url(#beam)"/><path d="M396 96h130" stroke="url(#beam)" stroke-width="2"/>
+  <ellipse cx="225" cy="437" rx="108" ry="11" fill="#071611"/>
+  <path d="M166 389h115l21 32v15H146v-15z" fill="#658780"/>
+  <path d="M172 379h95l28 47H146z" fill="url(#ceramic)"/><path d="M174 394h93m-102 15h112" stroke="#354d45" stroke-width="3"/>
+  <path d="M188 385v-64l-75-117 32-27 101 134v74Z" fill="#778c80"/>
+  <path d="M182 382v-56l-76-123q-15-22 4-36l18-12 114 162v65Z" fill="url(#ceramic)"/>
+  <path d="m138 210 52 82" stroke="#33453e" stroke-width="15" stroke-linecap="round"/>
+  <rect x="172" y="297" width="79" height="63" rx="12" fill="#1c2a27"/>
+  <use href="#joint" x="211" y="328"/>
+  <path d="m114 166 171 10 5 41-179-5Z" fill="#819389"/>
+  <path d="M102 164h179v40H107Z" fill="url(#ceramic)"/>
+  <path d="m163 185 72 2" stroke="#364d45" stroke-width="14" stroke-linecap="round"/>
+  <use href="#joint" x="117" y="184"/>
+  <rect x="269" y="166" width="116" height="42" rx="11" fill="#273c35"/>
+  <rect x="269" y="164" width="87" height="39" rx="10" fill="url(#ceramic)"/>
+  <use href="#joint" x="277" y="184"/>
+  <rect x="319" y="169" width="48" height="30" rx="6" fill="#1e302d"/>
+  <rect x="370" y="161" width="51" height="57" rx="7" fill="url(#jade)"/>
+  <rect x="381" y="167" width="35" height="39" rx="4" fill="#1c2a27"/>
+  <path d="M395 165v-20h-35" stroke="#efbc7c" stroke-width="13" stroke-linejoin="round"/>
+  <rect x="365" y="49" width="24" height="90" rx="8" fill="#88a99e"/>
+  <rect x="370" y="50" width="20" height="89" rx="7" fill="#0f211e"/>
+  <path d="M379 48h-19v86h19" stroke="#679288" stroke-width="9" stroke-linejoin="round"/>
+  <rect x="387" y="81" width="7" height="27" rx="3" fill="#518d7b"/>
+  <circle cx="395" cy="96" r="5" fill="#adffe4"/>
+  <g fill="#a2ffe2"><circle cx="117" cy="184" r="3"/><circle cx="395" cy="184" r="3"/></g>
+</svg>

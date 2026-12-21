@@ -1,0 +1,127 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+
+import { Session } from '../src/session.mjs'
+import { Station, readProfile, stationAddress } from '../src/station.mjs'
+
+const html =
+  '<meta name="station-token" content="' +
+  'v'.repeat(43) +
+  '">' +
+  'Movement control · E 1.6 const offsets=[0,0,0,0,0,0], sign=[-1,1,1,1,-1,-1] const zeroAt=[2048,2048,2048,2048,2048,2048]'
+const profile = readProfile(html)
+const travel = Array.from({ length: 6 }, (_, i) => (i === 5 ? [-28672, 28672] : [0, 4095]))
+const positions = [2048, 1809, 1604, 2731, 2048, 2048]
+
+function frame(overrides = {}) {
+  const rows = positions.map((pos, i) => ({
+    id: i + 1,
+    pos,
+    goal: pos,
+    lo: travel[i][0],
+    hi: travel[i][1],
+    multiTurn: i === 5,
+    torque: true,
+    moving: false
+  }))
+  return {
+    mode: 'test',
+    frame: 1,
+    online: true,
+    revision: 5,
+    coordinated: true,
+    age: 5,
+    thermal: [],
+    rows,
+    travel,
+    ...overrides
+  }
+}
+
+function station(initial = frame(), canRelease = false) {
+  const writes = []
+  const device = new Station(profile, initial, (p) => writes.push(p), canRelease, 10)
+  const session = new Session(device)
+  session.receive({ type: 'presence', online: true }, 10)
+  let seq = 0
+  function input(now, payload) {
+    const { tick } = session.report(now)
+    session.receive({ type: 'input', seq: seq++, tick, ...payload }, now)
+    session.advance(now, 0.03)
+  }
+  return { device, session, writes, input }
+}
+
+test('the station only accepts a direct loopback origin and the expected Variant E mapping', () => {
+  for (const origin of [
+    'http://example.org:4567',
+    'https://localhost:9000',
+    'http://127.0.0.1:8080/a',
+    'http://a@localhost:90'
+  ]) {
+    assert.throws(() => stationAddress(origin))
+  }
+  assert.equal(stationAddress('http://127.0.0.1:1919/').port, '1919')
+  assert.throws(() => readProfile(html.replace('1.6', '1.5')))
+  assert.throws(() => readProfile(html.replace('[-1', '[1')))
+  assert.throws(() => readProfile(html.replace('2048', '4096')))
+  assert.deepEqual(positions.map(profile.angle).map(profile.count), positions)
+  assert.equal(profile.count(profile.angle(-12700, 5), 5), -12700)
+  assert.equal(profile.count(profile.angle(20110, 5), 5), 20110)
+})
+
+test('coordinated motion starts at the measured frame and the gateway preserves all six holds on loss', () => {
+  const { device, session, writes, input } = station()
+  input(20, { keys: ['KeyW'] })
+  assert.equal(writes.length, 0)
+  input(40, { action: 'acquire' })
+  input(60, { keys: ['KeyW'] })
+  assert.deepEqual(writes, [{ op: 'enable', frame: 1, manual: true, holdAll: true, multiTurnJ6: true }])
+  device.observe(frame({ owned: true, enabled: true, frame: 2 }), 70)
+  input(80, { keys: ['KeyW'], smooth: false })
+  assert.ok(device.active)
+  assert.equal(writes.length, 3)
+  assert.equal(writes[1].start, true)
+  assert.equal(writes[1].coordinated, true)
+  assert.equal(writes[1].multiTurnJ6, true)
+  assert.deepEqual(writes[1].counts, positions)
+  assert.notDeepEqual(writes[2].counts, positions)
+  assert.equal(writes[2].press, writes[1].press)
+  assert.equal(writes[2].frame, 2)
+
+  session.receive({ type: 'presence', online: false }, 90)
+  assert.equal(writes.at(-1).op, 'stop')
+  assert.equal(device.engaged, 6)
+  assert.equal(device.active, false)
+  assert.ok(!writes.some((w) => w.op === 'release'))
+})
+
+test('a foreign owner, a thermal event or stale readings preclude motion', () => {
+  for (const blocked of [{ owned: true, enabled: false }, { thermal: [{ joint: 4 }] }, { age: 410 }, { alarm: 'fault' }]) {
+    const { input, writes } = station(frame(blocked), true)
+    input(20, { action: 'acquire' })
+    input(40, { keys: ['KeyW'] })
+    assert.equal(writes.length, 0)
+  }
+
+  const { device, input, writes } = station()
+  input(20, { action: 'acquire' })
+  device.observe(frame({ owned: true, enabled: true, frame: 2 }), 40)
+  input(60, { action: 'turn', turn: 720 })
+  device.step(0.02, 450)
+  assert.equal(device.active, false)
+  assert.equal(device.online, false)
+  assert.equal(writes.at(-1).op, 'stop')
+})
+
+test('release requires local permission, stationary motors and explicit action', () => {
+  const locked = station()
+  locked.input(20, { action: 'release' })
+  assert.equal(locked.writes.length, 0)
+  const moving = station(frame({ active: 'pose' }), true)
+  moving.input(20, { action: 'release' })
+  assert.equal(moving.writes.length, 0)
+  const free = station(frame(), true)
+  free.input(20, { action: 'release' })
+  assert.deepEqual(free.writes, [{ op: 'release', supported: true, frame: 1, ids: [1, 2, 3, 4, 5, 6] }])
+})

@@ -1,0 +1,78 @@
+export const el = (id) => document.getElementById(id)
+export const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
+
+const deg = (x) => (Number.isFinite(x) ? (Math.abs(x) < 0.05 ? 0 : x).toFixed(1).replace('-', '−') + '°' : '—')
+const axes = ['Base', 'Shoulder', 'Elbow', 'Wrist bend', 'Roll', 'Head pan']
+
+export function track(input, center = Number(input.min)) {
+  const pos = (n) => 100 * clamp((n - input.min) / (input.max - input.min), 0, 1)
+  input.style.setProperty('--a', Math.min(pos(center), pos(input.value)) + '%')
+  input.style.setProperty('--b', Math.max(pos(center), pos(input.value)) + '%')
+}
+
+const ticks = Array.from({ length: 41 }, () => {
+  const tick = document.createElement('i')
+  tick.append(document.createElement('span'))
+  el('ruler').append(tick)
+  return tick
+})
+
+for (const name of ['heightScale', 'pitchScale']) {
+  for (let i = 0; i < 31; i++) el(name).prepend(document.createElement('i'))
+}
+
+const jointInputs = axes.map((name, i) => {
+  const row = document.createElement('label')
+  row.className = 'joint'
+  row.innerHTML = `<span>J${i + 1}</span>${name}<input type="range" step="any" disabled><output>—</output>`
+  el('joints').append(row)
+  return row.querySelector('input')
+})
+
+export function setupJoints(command) {
+  jointInputs.forEach((input, i) => {
+    input.oninput = () => {
+      track(input, 0)
+      command([i, Number(input.value)])
+    }
+  })
+}
+
+function scale(id, portion, value) {
+  const tag = el(id).lastElementChild
+  tag.style.top = clamp(100 * (1 - portion), 0, 100) + '%'
+  tag.textContent = value
+}
+
+export function paint(pose, active) {
+  const pan = pose?.pan ?? 0
+  const base = Math.round(pan / 2)
+  ticks.forEach((tick, i) => {
+    const a = 2 * (base + i - 20)
+    tick.style.left = 50 + (a - pan) * 1.32 + '%'
+    tick.classList.toggle('long', a % 10 === 0)
+    tick.firstElementChild.textContent = a % 10 ? '' : (((a % 360) + 540) % 360) - 180 + '°'
+  })
+
+  for (const axis of ['pan', 'tilt', 'roll']) el(axis).textContent = deg(pose?.[axis])
+  scale('pitchScale', 0.5 + (pose?.tilt || 0) / 180, deg(pose?.tilt) + ' ▸')
+  scale('heightScale', (pose?.height ?? 330) / 660, pose ? '◂ ' + Math.round(pose.height) + ' mm' : '◂ —')
+  el('location').textContent = pose?.delta
+    ? pose.delta.map((n, i) => 'Δ' + 'XYZ'[i] + ' ' + Math.round(n)).join('  ·  ') + ' mm'
+    : ''
+
+  jointInputs.forEach((input, i) => {
+    const angle = pose?.joints[i]
+    const range = pose?.limits[i]
+    const valid = Number.isFinite(angle) && Array.isArray(range)
+    input.disabled = !valid || !active
+    input.nextElementSibling.textContent = deg(angle)
+    if (input.matches(':active')) return
+
+    const center = valid ? Math.floor((angle + 180) / 360) * 360 : 0
+    input.min = range?.[0] ?? center - 180
+    input.max = range?.[1] ?? center + 180
+    input.value = valid ? angle : 0
+    track(input, center)
+  })
+}

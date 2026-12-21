@@ -1,0 +1,29 @@
+appId: robotics.tilto.receiver
+productName: Tilto
+artifactName: 'Tilto-${version}-${os}-${arch}.${ext}'
+asar: true
+npmRebuild: false
+files:
+  - shell/**/*
+  - package.json
+extraResources:
+  - from: generated/receiver.asar
+    to: receiver.asar
+mac:
+  category: public.app-category.video
+  target: zip
+  identity: '-'
+  hardenedRuntime: false
+  notarize: false
+  icon: build/icon.png
+win:
+  target: nsis
+  icon: build/icon.png
+  signExecutable: false
+nsis:
+  oneClick: true
+  perMachine: false
+linux:
+  target: AppImage
+  category: AudioVideo
+  icon: build/icon.png

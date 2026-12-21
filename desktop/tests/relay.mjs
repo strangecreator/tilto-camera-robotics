@@ -1,0 +1,142 @@
+import { tmpdir } from 'node:os'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
+import { join, resolve } from 'node:path'
+import { createSocket } from 'node:dgram'
+import assert from 'node:assert/strict'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { setTimeout as pause } from 'node:timers/promises'
+import { execFileSync, spawn } from 'node:child_process'
+
+import electron from 'electron'
+import { chromium, _electron as desktop } from 'playwright-core'
+
+const profile = await mkdtemp(join(tmpdir(), 'tilto-relay-'))
+const binary = join(profile, process.platform === 'win32' ? 'relay.exe' : 'relay')
+const loopback = '127.0.0.1'
+
+async function localAddress() {
+  const tcp = createServer()
+  const udp = createSocket('udp4')
+
+  tcp.listen(0, loopback)
+  udp.bind(0, loopback)
+  await Promise.all([once(tcp, 'listening'), once(udp, 'listening')])
+
+  const address = { http: loopback + ':' + tcp.address().port, port: String(udp.address().port) }
+
+  tcp.close()
+  udp.close()
+
+  return address
+}
+
+async function startPhone(page, server) {
+  // Keep the private invite in this test page instead of overwriting the user's clipboard.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.invitation = text } } })
+  })
+
+  await page.goto(server + '/meetings/')
+  await page.locator('#start').click()
+  await page.waitForSelector('#live', { timeout: 15000 })
+
+  const copy = key => page.evaluate(field => {
+    document.querySelector('[data-copy="' + field + '"]').click()
+    return window.invitation
+  }, key)
+
+  return { link: await copy('link'), device: await copy('device') }
+}
+
+async function exercise(page, invite) {
+  page.setDefaultTimeout(10000)
+  await page.waitForLoadState('load')
+  await page.evaluate(() => {
+    window.RTCPeerConnection = class extends window.RTCPeerConnection {
+      constructor(...args) {
+        super(...args)
+        window.activePeer = this
+      }
+    }
+  })
+
+  await page.locator('#link').fill(invite)
+  await page.locator('#join').click()
+  await page.waitForFunction(() => document.querySelector('#connection').textContent === 'Live')
+  await page.waitForFunction(() => document.querySelector('#device').textContent === 'Simulated')
+
+  await page.waitForFunction(async () => {
+    const stats = await window.activePeer.getStats()
+    const received = [...stats.values()].filter(item => item.type === 'inbound-rtp')
+
+    return received.some(item => item.kind === 'video' && item.framesDecoded > 3) &&
+      received.some(item => item.kind === 'audio' && item.totalSamplesReceived > 0 && item.totalAudioEnergy > 0)
+  })
+
+  await page.locator('#torque').click()
+  await page.waitForFunction(() => document.querySelector('#torque').getAttribute('aria-checked') === 'true')
+
+  const before = await page.locator('#location').textContent()
+
+  await page.keyboard.down('KeyD')
+  await page.waitForFunction(old => document.querySelector('#location').textContent !== old, before)
+  await page.keyboard.up('KeyD')
+  await page.locator('#stop').click()
+  await page.waitForFunction(() => document.querySelector('#stop').disabled)
+  assert.equal(await page.locator('#torque').getAttribute('aria-checked'), 'true')
+
+  await page.locator('#leave').click()
+  assert.equal(await page.locator('#connection').textContent(), 'Offline')
+}
+
+let relay, gateway, camera, receiver
+
+try {
+  execFileSync('go', ['build', '-o', binary, '.'], { cwd: '../server' })
+
+  const { http, port } = await localAddress()
+  const url = 'http://' + http
+  const env = {
+    ...process.env, TILTO_HTTP: http, TILTO_DEV: '1', TILTO_UDP_PORT: port, TILTO_TCP_PORT: '',
+    TILTO_PUBLIC_IP: '', TILTO_CREATOR_KEY: '', TILTO_ROOT: '..', TILTO_UPDATES: ''
+  }
+
+  relay = spawn(binary, [], { cwd: '../server', env, stdio: 'inherit' })
+
+  for (let attempt = 0; attempt < 80; attempt++) {
+    if (await fetch(url + '/healthz').then(response => response.ok).catch(() => false)) break
+    await pause(100)
+  }
+
+  camera = await chromium.launch({
+    channel: 'chrome',
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio']
+  })
+
+  const phone = await camera.newPage()
+  const { link, device } = await startPhone(phone, url)
+
+  gateway = spawn(process.execPath, ['gateway.mjs', '--simulate'], {
+    cwd: '../controller', env: { ...process.env, TILTO_DEVICE_URL: device }
+  })
+
+  const executable = process.env.TILTO_TEST_BINARY
+  const args = ['--mute-audio', '--user-data-dir=' + join(profile, 'settings')]
+
+  if (!executable) args.push('.')
+
+  receiver = await desktop.launch({ executablePath: executable ? resolve(executable) : electron, args, timeout: 18000 })
+
+  await exercise(await receiver.firstWindow({ timeout: 10000 }), link)
+  await phone.locator('#end').click()
+
+  console.log('PASS synthetic phone, relayed video and audio, desktop receiver, simulated motion, stop and leave')
+} finally {
+  await receiver?.close()
+  await camera?.close()
+  gateway?.kill()
+  relay?.kill()
+
+  await rm(profile, { recursive: true, force: true, maxRetries: 5 })
+}

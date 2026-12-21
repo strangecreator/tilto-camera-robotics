@@ -1,0 +1,16 @@
+.DS_Store
+*.log
+*.pem
+*.key
+.env
+.env.*
+node_modules/
+dist/
+coverage/
+__pycache__/
+*.pyc
+controller/.private/
+desktop/generated/
+desktop/update-feed/
+server/server
+server/tilto-relay
