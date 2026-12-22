@@ -1,4 +1,4 @@
-import { phoneInput } from './phone-input.js'
+import { phoneInput, cameraReadings } from './phone-input.js'
 import { el, paint, clamp, showToggle, setupJoints } from './instruments.js'
 
 const commands = [
@@ -72,8 +72,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     for (const group of held.values()) for (const key of group.split(' ')) keys.add(key)
     if (leveling()) for (const key of rollKeys) keys.delete(key)
     const idle = action || joint || !active()
-    const look = looking()
-    const input = idle ? { keys: [], dx: 0, dy: 0 } : phoneInput(keys, dx, dy, settings.flippedPhone, look)
+    const input = idle ? { keys: [], dx: 0, dy: 0 } : phoneInput(keys, dx, dy, settings.flippedPhone)
 
     socket.send(
       JSON.stringify({
@@ -83,7 +82,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
         keys: input.keys,
         dx: clamp(input.dx, -8192, 8192),
         dy: clamp(input.dy, -8192, 8192),
-        look,
+        look: looking(),
         speed: clamp(settings.speed, 0.1, 1),
         smooth: true,
         path: 'best',
@@ -165,7 +164,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
       button.disabled = !drive || (button.dataset.motion === 'roll' && leveling())
     }
     if (!state && el('question').open) el('question').close()
-    paint(state, drive)
+    paint(cameraReadings(state, settings.flippedPhone), drive)
     showArm(state, !el('unpairArm').hidden)
   }
 

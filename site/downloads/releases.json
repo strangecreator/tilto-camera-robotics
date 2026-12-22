@@ -1,6 +1,53 @@
 {
   "receiver": [
     {
+      "version": "0.1.18",
+      "files": [
+        {
+          "name": "Tilto-0.1.18-mac-arm64.zip",
+          "os": "mac",
+          "arch": "arm64",
+          "bytes": 134437089,
+          "sha256": "a9572f5b3fccc40541707cc73dc0856b5881386aa38e646f880df244b8372575"
+        },
+        {
+          "name": "Tilto-0.1.18-win-arm64.zip",
+          "os": "win",
+          "arch": "arm64",
+          "bytes": 175902246,
+          "sha256": "bee68098dd35bb19d9c3f218312bbd645399fb16087a81c935df83038c0cf9e4"
+        },
+        {
+          "name": "Tilto-0.1.18-linux-arm64.tar.gz",
+          "os": "linux",
+          "arch": "arm64",
+          "bytes": 139579756,
+          "sha256": "3a6d510855321e21f3a9b02d5044b761882baabcd0fd61d116fad264a6983c13"
+        },
+        {
+          "name": "Tilto-0.1.18-mac-x64.zip",
+          "os": "mac",
+          "arch": "x64",
+          "bytes": 143128698,
+          "sha256": "dff7133f983e82e0178da9bd39617c0efccb16279f75afd8564bb90fe489c560"
+        },
+        {
+          "name": "Tilto-0.1.18-win-x64.zip",
+          "os": "win",
+          "arch": "x64",
+          "bytes": 179775603,
+          "sha256": "83b9cda1623ad33547d9b7ab018cd976405b8a99a2dd1584ebc8bb5e676c9ce0"
+        },
+        {
+          "name": "Tilto-0.1.18-linux-x64.tar.gz",
+          "os": "linux",
+          "arch": "x64",
+          "bytes": 139690310,
+          "sha256": "eb9239eca63b90209b02b0e13002abef585eb4de67a3e92ee2776d020f3ad0fe"
+        }
+      ]
+    },
+    {
       "version": "0.1.17",
       "files": [
         {

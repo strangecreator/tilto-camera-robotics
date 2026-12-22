@@ -5,8 +5,13 @@ const opposite = {
   TiltUp: 'TiltDown', TiltDown: 'TiltUp'
 }
 
-// Turning the phone around its up axis reverses forward and right. Lift and pan keep their axes.
-export function phoneInput(keys, dx, dy, flipped, look = false) {
+// A half turn around phone up reverses pitch and roll. Pan stays relative to the starting heading.
+export function cameraReadings(state, flipped) {
+  if (!state || !flipped) return state
+  return { ...state, tilt: -state.tilt, roll: -state.roll }
+}
+
+export function phoneInput(keys, dx, dy, flipped) {
   if (!flipped) return { keys: [...keys], dx, dy }
 
   const lift = keys.has('ShiftLeft') || keys.has('ShiftRight')
@@ -15,6 +20,6 @@ export function phoneInput(keys, dx, dy, flipped, look = false) {
     return opposite[key] ?? key
   })
 
-  // Look aims directly. Only dragging the picture needs the flipped vertical mouse mapping.
-  return { keys: mapped, dx, dy: !look && dy ? -dy : dy }
+  // The Board already distinguishes Look from dragging. Both use the same mounted camera axes.
+  return { keys: mapped, dx, dy: dy ? -dy : 0 }
 }

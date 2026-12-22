@@ -11,6 +11,8 @@ import { execFileSync, spawn } from 'node:child_process'
 import electron from 'electron'
 import { chromium, _electron as desktop } from 'playwright-core'
 
+import { armPose } from '../renderer/arm-pose.js'
+
 const profile = await mkdtemp(join(tmpdir(), 'tilto-relay-'))
 const binary = join(profile, process.platform === 'win32' ? 'relay.exe' : 'relay')
 const loopback = '127.0.0.1'
@@ -432,15 +434,30 @@ async function checkFlippedLook(page) {
 
   for (const dy of [-40, 80]) {
     const start = await page.evaluate(movementY => {
-      const state = { tilt: window.armFrame.tilt, count: window.sent.length }
+      const state = { joints: window.armFrame.joints, count: window.sent.length }
       document.dispatchEvent(new MouseEvent('mousemove', { movementY }))
       return state
     }, dy)
 
     await page.waitForFunction(({ count }) => window.sent.slice(count).some(input => input.look && input.dy), start)
     const input = await page.evaluate(n => window.sent.slice(n).find(input => input.look && input.dy), start.count)
-    assert.equal(Math.sign(input.dy), Math.sign(dy))
-    await page.waitForFunction(({ tilt, dy }) => (tilt - window.armFrame.tilt) * Math.sign(dy) > 1, { ...start, dy })
+    assert.equal(Math.sign(input.dy), -Math.sign(dy))
+
+    // Measure against the mounted lens's up vector, independently of the Board's tilt convention.
+    const before = armPose(start.joints, true)
+    await page.waitForFunction(({ count }) => window.sent.length >= count + 10, start)
+    const result = await page.evaluate(() => ({
+      joints: window.armFrame.joints,
+      tilt: window.armFrame.tilt,
+      display: document.querySelector('#tilt').textContent,
+      scale: document.querySelector('#pitchScale').lastElementChild.textContent
+    }))
+    const after = armPose(result.joints, true)
+    const rise = after.forward.reduce((sum, f, i) => sum + (f - before.forward[i]) * before.up[i], 0)
+    assert.ok(-Math.sign(dy) * rise > Math.sin(Math.PI / 180), 'The flipped lens must aim in the direction of the mouse')
+    const expected = (-result.tilt).toFixed(1).replace('-', '−') + '°'
+    assert.equal(result.display, expected)
+    assert.equal(result.scale, expected + ' ▸')
   }
 
   await page.evaluate(() => {

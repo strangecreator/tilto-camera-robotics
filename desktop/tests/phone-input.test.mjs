@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { phoneInput } from '../renderer/phone-input.js'
+import { armPose, home } from '../renderer/arm-pose.js'
+import { phoneInput, cameraReadings } from '../renderer/phone-input.js'
 
 test('Standard mounting passes the original controls through', () => {
   const keys = ['KeyA', 'KeyW', 'ArrowRight', 'TiltUp', 'PanLeft']
@@ -16,15 +17,36 @@ test('Turning the phone around reverses travel, slide, roll, tilt buttons and ve
   assert.deepEqual([...keys], ['KeyA', 'KeyW', 'ArrowRight', 'TiltUp', 'PanLeft'])
 })
 
-test('Look follows the mouse on both mounts while flipped drag keeps its vertical reversal', () => {
+test('Look up issues the same tilt direction as the up button on either mount', () => {
   for (const flipped of [false, true]) {
-    for (const dy of [-7, 7]) {
-      const keys = new Set(['TiltUp', 'PanRight'])
-      const mapped = [flipped ? 'TiltDown' : 'TiltUp', 'PanRight']
-
-      assert.deepEqual(phoneInput(keys, 13, dy, flipped, true), { keys: mapped, dx: 13, dy })
-      assert.deepEqual(phoneInput(keys, 13, dy, flipped, false), { keys: mapped, dx: 13, dy: flipped ? -dy : dy })
+    for (const [dy, button] of [[-7, 'TiltUp'], [7, 'TiltDown']]) {
+      const input = phoneInput(new Set([button]), 13, dy, flipped)
+      assert.equal(input.dy, input.keys[0] === 'TiltUp' ? -7 : 7)
+      assert.equal(input.dx, 13)
     }
+  }
+})
+
+test('Camera instruments follow the lens while joint telemetry stays in the Board frame', () => {
+  const origin = armPose(home)
+  const flippedOrigin = armPose(home, true)
+  const degrees = 180 / Math.PI
+  const elevation = pose => Math.asin(pose.forward[2]) * degrees
+  const bank = pose => Math.atan2(pose.right[2], pose.up[2]) * degrees
+
+  assert.equal(cameraReadings(null, true), null)
+
+  for (const joints of [home, [30, -12, -50, 37, 22, -46], [-30, 17, 2, 15, -18, 1280]]) {
+    const pose = armPose(joints)
+    const state = Object.freeze({ joints, pan: 22, tilt: elevation(pose) - elevation(origin), roll: bank(pose) - bank(origin) })
+    assert.equal(cameraReadings(state, false), state)
+
+    const flipped = armPose(joints, true)
+    const readings = cameraReadings(state, true)
+    assert.ok(Math.abs(readings.tilt - (elevation(flipped) - elevation(flippedOrigin))) < 1e-6)
+    assert.ok(Math.abs(readings.roll - (bank(flipped) - bank(flippedOrigin))) < 1e-6)
+    assert.equal(readings.joints, joints)
+    assert.equal(readings.pan, state.pan)
   }
 })
 
