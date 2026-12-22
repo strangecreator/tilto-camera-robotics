@@ -1,6 +1,8 @@
 import * as T from './vendor/three.module.min.js'
 import { armPose } from './arm-pose.js'
 
+const phoneGroup = 7
+
 function finishColor({ g, tag }) {
   if (g === 'Phone') {
     if (tag === 'Flash') return 0xfff1cc
@@ -15,7 +17,7 @@ function finishColor({ g, tag }) {
   return 0x9caead
 }
 
-// Batch the original indexed meshes by rigid frame. Each of the seven bodies needs one draw call.
+// Batch the original meshes by rigid frame, separating the reversible phone from the J6 clamp.
 async function readParts(signal) {
   // A fetch lets the compressed mesh be collected when decoding finishes.
   const response = await fetch(new URL('./model/arm.json', import.meta.url), { signal })
@@ -28,14 +30,15 @@ async function readParts(signal) {
   signal.throwIfAborted()
   let offset = 0
 
-  const batches = Array.from({ length: 7 }, () => [])
+  const batches = Array.from({ length: phoneGroup + 1 }, () => [])
   for (const part of parts) {
     const { n, count } = part
     const vertices = new Int16Array(buffer, offset, 6 * n)
     offset += 12 * n
     const indices = new Uint16Array(buffer, offset, count)
     offset += 2 * count
-    batches[part.a].push({ vertices, indices, color: new T.Color(finishColor(part)) })
+    const group = part.g === 'Phone' ? phoneGroup : part.a
+    batches[group].push({ vertices, indices, color: new T.Color(finishColor(part)) })
   }
   if (offset !== buffer.byteLength) throw new Error('Unexpected arm mesh length')
 
@@ -71,7 +74,7 @@ async function readParts(signal) {
   })
 }
 
-function fieldOfView(groups) {
+function fieldOfView(phone) {
   const { lens, forward } = armPose([0, 0, 0, 0, 0, 0])
 
   // A fading cone makes phone pan visible even nearly edge-on.
@@ -86,10 +89,10 @@ function fieldOfView(groups) {
   const direction = new T.Vector3(...forward)
   const cone = new T.Mesh(geometry, beam)
   cone.position.set(...lens).addScaledVector(direction, 50)
-  groups[6].add(cone)
+  phone.add(cone)
   cone.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), direction)
   const ray = new T.BufferGeometry().setFromPoints([new T.Vector3(...lens), new T.Vector3(...lens).addScaledVector(direction, 96)])
-  groups[6].add(new T.Line(ray, new T.LineBasicMaterial({ color: 0x98ffe1, transparent: true, opacity: 0.76 })))
+  phone.add(new T.Line(ray, new T.LineBasicMaterial({ color: 0x98ffe1, transparent: true, opacity: 0.76 })))
 }
 
 export async function createModel(canvas, signal) {
@@ -106,11 +109,11 @@ export async function createModel(canvas, signal) {
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 3000)
   camera.up.set(0, 0, 1)
   const scene = new T.Scene()
-  const groups = Array.from({ length: 7 }, () => new T.Group())
+  const groups = geometry.map(() => new T.Group())
   for (const group of groups) group.matrixAutoUpdate = false
   const finish = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: T.DoubleSide })
   geometry.forEach((shape, i) => groups[i].add(new T.Mesh(shape, finish)))
-  fieldOfView(groups)
+  fieldOfView(groups[phoneGroup])
   scene.add(...groups, new T.HemisphereLight(0xf6ffff, 0x607473, 1.45))
 
   dispose = () => {
@@ -142,7 +145,7 @@ export async function createModel(canvas, signal) {
     camera.lookAt(0, 0, 0)
     camera.updateProjectionMatrix()
     groups.forEach((group, i) => {
-      group.matrix.fromArray(pose.mats[i])
+      group.matrix.fromArray(i === phoneGroup ? pose.phoneMatrix : pose.mats[i])
       group.matrixWorldNeedsUpdate = true
     })
     renderer.render(scene, camera)

@@ -68,6 +68,30 @@ test('Forward kinematics agree with the Board at reset and in a combined six-axi
   vector(pose.right, [-0.9387351352, 0.3384150508, -0.0652042889])
 })
 
+test('Flipping the phone rotates its lens around local up while the clamp and Board readings stay fixed', () => {
+  for (const q of [home, [30, -12, -50, 37, 22, -46], [-30, 17, 2, 15, -18, 1280]]) {
+    const normal = armPose(q)
+    const flipped = armPose(q, true)
+    for (const key of ['mats', 'pivots', 'axes', 'bridge', 'phone', 'up', 'height', 'gap']) {
+      assert.deepEqual(flipped[key], normal[key])
+    }
+
+    assert.equal(normal.phoneMatrix, normal.mats[6])
+    assert.notDeepEqual(flipped.phoneMatrix, normal.phoneMatrix)
+
+    // A half turn reverses the perpendicular component and preserves the component along up.
+    function halfTurn(v) {
+      const alongUp = v.reduce((sum, n, i) => sum + n * normal.up[i], 0)
+      return v.map((n, i) => 2 * alongUp * normal.up[i] - n)
+    }
+
+    vector(flipped.right, halfTurn(normal.right))
+    vector(flipped.forward, halfTurn(normal.forward))
+    const offset = halfTurn(normal.lens.map((n, i) => n - normal.phone[i]))
+    vector(flipped.lens, normal.phone.map((n, i) => n + offset[i]))
+  }
+})
+
 test('J6 turns only the phone assembly and retains periodic geometry over multiple revolutions', () => {
   const joints = [-30, 17, 2, 15, -18]
   const pose = armPose([...joints, 1280])

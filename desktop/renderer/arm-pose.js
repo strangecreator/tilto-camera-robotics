@@ -48,7 +48,7 @@ function tableGap(mats) {
   return gap
 }
 
-export function armPose(q = home) {
+export function armPose(q = home, flippedPhone = false) {
   if (!Array.isArray(q) || q.length !== 6 || !rig.joints.every((_, i) => Number.isFinite(q[i]))) {
     throw new RangeError('Expected six finite joint angles')
   }
@@ -68,14 +68,21 @@ export function armPose(q = home) {
   }
 
   const head = mats[6]
+  const phone = transform(head, rig.phone)
+  const up = rig.lens.slice(4, 7)
+  const lens = rig.lens.slice(12, 15)
+  const referenceLens = transform(head, lens)
+
+  // The phone turns inside the clamp. Keep the Board's joint frames and height reference fixed.
+  const phoneMatrix = flippedPhone ? turn(head, rig.phone, phone, unit(up), 180) : head
   return {
-    mats, pivots, axes,
-    lens: transform(head, rig.lens.slice(12, 15)),
+    mats, pivots, axes, phone, phoneMatrix,
+    height: referenceLens[2],
+    lens: flippedPhone ? transform(phoneMatrix, lens) : referenceLens,
     bridge: transform(head, rig.bridge),
-    phone: transform(head, rig.phone),
-    right: unit(transform(head, rig.lens.slice(0, 3), 0)).map(n => -n),
-    up: unit(transform(head, rig.lens.slice(4, 7), 0)),
-    forward: unit(transform(head, rig.lens.slice(8, 11), 0)),
+    right: unit(transform(phoneMatrix, rig.lens.slice(0, 3), 0)).map(n => -n),
+    up: unit(transform(head, up, 0)),
+    forward: unit(transform(phoneMatrix, rig.lens.slice(8, 11), 0)),
     gap: tableGap(mats)
   }
 }

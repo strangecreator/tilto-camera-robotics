@@ -5,6 +5,7 @@ const switches = document.querySelectorAll('[data-os]')
 const problem = one('.problem')
 const notes = {
   receiver: {
+    '0.1.13': 'Flipped phone controls and 3D preview',
     '0.1.12': 'Renamed the model panel to 3D view',
     '0.1.11': 'Hide or zoom the 3D arm view',
     '0.1.10': 'Live 3D arm view',

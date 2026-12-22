@@ -149,6 +149,7 @@ export function mountScene(camera, signal) {
 
   let pose = initial
   let angles = null
+  let flipped = false
   let render
   let pending = 0
   let visible = false
@@ -210,24 +211,25 @@ export function mountScene(camera, signal) {
     if (node.textContent !== value) node.textContent = value
   }
 
-  return (state, paired) => {
+  return (state, paired, flippedPhone = false) => {
     const q = state?.joints
     const measured = state?.online && Array.isArray(q) && q.length === 6 && home.every((_, i) => Number.isFinite(q[i]))
     const stale = !measured && paired && angles !== null
     text(source, measured ? state.simulated ? 'Simulated' : 'Live' : stale ? 'Last pose' : 'Preview')
     source.classList.toggle('warn', stale)
     view.classList.toggle('stale', stale)
-    if (stale) return
 
     const previous = angles ?? home
-    angles = measured ? q : null
+    if (!stale) angles = measured ? q : null
     const changed = (angles ?? home).some((angle, i) => angle !== previous[i])
-    if (changed) {
-      pose = measured ? armPose(q) : initial
+    if (changed || flipped !== flippedPhone) {
+      flipped = flippedPhone
+      pose = angles || flipped ? armPose(angles ?? home, flipped) : initial
       invalidate()
     }
+    if (stale) return
 
-    const height = measured && Number.isFinite(state.height) ? state.height : pose.lens[2]
+    const height = measured && Number.isFinite(state.height) ? state.height : pose.height
     text(label, '◂ ' + Math.round(height) + ' mm')
     label.style.top = 100 * clamp(1 - height / 660, 0, 1) + '%'
     for (const [i, axis] of ['X', 'Y', 'Z'].entries()) {

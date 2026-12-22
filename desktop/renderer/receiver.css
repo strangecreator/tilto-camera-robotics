@@ -273,7 +273,8 @@ p {
   color: #d4a08c;
   border-color: #604338;
 }
-#steady span {
+#steady span,
+#flippedPhone span {
   min-width: 1.65em;
 }
 .banks {

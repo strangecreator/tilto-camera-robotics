@@ -346,6 +346,42 @@ async function checkOrbit(page) {
   assert(await page.locator('#returnHome').isEnabled())
 }
 
+async function checkFlippedPhone(page, home) {
+  const flip = page.getByRole('switch', { name: 'Flipped phone' })
+  await flip.click()
+  const start = await page.evaluate(() => window.sent.length)
+  await page.keyboard.down('KeyA')
+  await page.waitForFunction(() => window.armFrame.delta[0] > 2)
+  await checkArmPosition(page, true)
+
+  // Changing the mount mid-slide must wait for a fresh key press before moving again.
+  await flip.click()
+  const end = await page.evaluate(() => window.sent.length)
+  await page.waitForFunction(n => window.sent.length >= n + 2, end)
+  await page.keyboard.up('KeyA')
+  const inputs = await page.evaluate(n => window.sent.slice(n), start)
+  const hold = inputs.findIndex(input => input.action === 'hold')
+  assert(hold > 0)
+  assert(inputs.slice(0, hold).some(input => input.keys.includes('KeyD')))
+  assert(inputs.slice(hold).every(input => !input.keys.length && !input.dx && !input.dy))
+  assert(await page.locator('#returnHome').isEnabled())
+
+  await flip.click()
+  await page.getByRole('button', { name: 'Tilt ↑' }).click()
+  assert(await page.evaluate(() => window.sent.some(input => input.keys.includes('TiltDown'))))
+  const { x, y, width, height } = await page.locator('#stage').boundingBox()
+  const startX = x + width / 2
+  const startY = y + height / 2
+  await page.mouse.move(startX, startY)
+  await page.mouse.down()
+  await page.mouse.move(startX + 8, startY + 6)
+  await page.mouse.up()
+  await page.waitForFunction(n => window.sent.slice(n).some(input => input.dx > 0 && input.dy < 0), end)
+  await flip.click()
+  await page.locator('#returnHome').click()
+  await page.waitForFunction(old => document.querySelector('#location').textContent === old, home)
+}
+
 async function checkArmPosition(page, moved) {
   // Sample the frame and displayed coordinates together while the arm is still moving.
   const pose = await page.evaluate(() => {
@@ -466,6 +502,7 @@ async function exercise(page, invite, phone, server, control) {
   await page.waitForFunction(() => window.sent.some(input => input.action === 'reset'))
   await page.waitForFunction(old => document.querySelector('#location').textContent === old, before)
   await checkArmPosition(page, false)
+  await checkFlippedPhone(page, before)
   assert(await page.evaluate(() => window.sent.every(input => input.speed <= 1 && input.path === 'best' && input.smooth)))
   await page.locator('#stop').click()
   await page.waitForFunction(() => document.querySelector('#stop').disabled)

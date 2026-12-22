@@ -222,11 +222,22 @@ function sliders() {
   }
 }
 
-function showStabilization() {
-  const enabled = settings.steady === 'steady'
-  const toggle = el('steady')
+function showToggle(id, enabled) {
+  const toggle = el(id)
   toggle.setAttribute('aria-checked', String(enabled))
   toggle.querySelector('span').textContent = enabled ? 'On' : 'Off'
+}
+
+showToggle('flippedPhone', settings.flippedPhone)
+el('flippedPhone').onclick = () => {
+  arm.flipPhone()
+  showToggle('flippedPhone', settings.flippedPhone)
+  save(message)
+}
+
+function showStabilization() {
+  const enabled = settings.steady === 'steady'
+  showToggle('steady', enabled)
   el('filters').hidden = !enabled
 }
 

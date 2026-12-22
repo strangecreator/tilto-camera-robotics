@@ -1,6 +1,18 @@
 {
   "receiver": [
     {
+      "version": "0.1.13",
+      "files": [
+        {
+          "name": "Tilto-0.1.13.asar",
+          "os": "update",
+          "arch": "universal",
+          "bytes": 6669880,
+          "sha256": "33c460d5a6160fc283462ddd5b8286b0e4bc0f6989304b568918580fd2bb141d"
+        }
+      ]
+    },
+    {
       "version": "0.1.12",
       "files": [
         {

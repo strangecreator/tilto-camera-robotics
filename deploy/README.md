@@ -101,7 +101,7 @@ such as `Tilto-Board-0.1.8-r2-Setup.exe`. The app version stays 0.1.8. Store onl
 Use standard filenames such as `Tilto-Board-0.1.9-Setup.exe` for new releases.
 
 To rebuild both histories from scratch, run `node scripts/downloads.mjs "$OUTPUTS"` with the full release archive.
-Receiver 0.1.1 and 0.1.9 through 0.1.12 shipped through the in-app updater. For a full rebuild, keep these versioned ASAR files in
+Receiver 0.1.1 and 0.1.9 through 0.1.13 shipped through the in-app updater. For a full rebuild, keep these versioned ASAR files in
 `desktop/update-feed/` or restore them from `/updates/`. The generator verifies each file against the published digest.
 
 The catalog generator checks the bytes against the checksum files. Upload the listed installers into a private

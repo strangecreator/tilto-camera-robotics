@@ -29,7 +29,7 @@ export function setupArmView(settings, saveView) {
     camera ??= defaultCamera()
     viewport.prepend(el('armScene').content.cloneNode(true))
     showPose = mountScene(camera, signal)
-    showPose(latest, paired)
+    showPose(latest, paired, settings.flippedPhone)
   }
 
   function visibility() {
@@ -70,6 +70,6 @@ export function setupArmView(settings, saveView) {
   return (state, connected) => {
     latest = state
     paired = connected
-    showPose?.(state, connected)
+    showPose?.(state, connected, settings.flippedPhone)
   }
 }

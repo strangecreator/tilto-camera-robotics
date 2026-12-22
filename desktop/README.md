@@ -18,6 +18,16 @@ A temporary video interruption pauses motion. Select **Acquire** again after the
 If Tilto Board disconnects, ask for its new **Control code** and choose **Pair arm** in the current call.
 The meeting code remains valid until the meeting ends. For connection issues see [meeting diagnostics](../docs/diagnostics.md).
 
+## Flipped phone
+
+Turn on **Motion → Flipped phone** when the lens faces the opposite way in the clamp with the phone still upright.
+The Receiver reverses A/D, W/S, roll and vertical aiming for the keyboard, buttons, dragging and Look.
+Shift+W/S still lifts and lowers the phone. Horizontal aiming keeps its direction because pan turns around the room’s vertical axis.
+
+The switch starts off. The Receiver remembers it between sessions. Changing it during control sends Hold and clears held inputs.
+Press a key or start a fresh drag to move again. The 3D phone and its camera cone turn together.
+Joint readings, direct joint controls, Return to start and the Board’s best-effort planner keep their physical reference.
+
 ## 3D view
 
 The white model starts between **Arm** and **Motion**. The arrow beside **3D view** moves it to a separate left panel and back.
@@ -37,7 +47,7 @@ and heavier lines every 200 mm. It thins out near edge-on views. The red X axis 
 The grid origin sits on that edge. The 32 mm tabletop thickness is a visual reference. The Board still measures height from the top surface.
 
 The WebGL 2 renderer uses the full 103-part Variant E model from the movement demo.
-It draws the seven rigid bodies on demand. A software view draws simpler shapes from the same joint data when WebGL 2 is unavailable.
+It draws the arm and phone on demand. A software view draws simpler shapes from the same joint data when WebGL 2 is unavailable.
 The model is stored locally with its [source notices](renderer/model/NOTICE.txt).
 
 ## Run locally

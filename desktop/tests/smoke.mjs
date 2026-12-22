@@ -253,6 +253,16 @@ async function checkArmView(page) {
   assert.equal(await page.evaluate(() => localStorage.getItem('tilto.receiver.v1')), settings)
   assert(await page.locator('#torque').isDisabled())
 
+  const flip = page.getByRole('switch', { name: 'Flipped phone' })
+  assert.equal(await flip.getAttribute('aria-checked'), 'false')
+  await flip.click()
+  assert.equal(await flip.getAttribute('aria-checked'), 'true')
+  assert(!before.equals(await snapshot()), 'Reversing the phone should turn its preview and camera cone')
+  assert.deepEqual(await joints.allTextContents(), angles)
+  await flip.click()
+  assert(before.equals(await snapshot()), 'Restoring the mount should restore the original preview')
+  await flip.click()
+
   await toggleArmView(page, 'right', false)
   await toggleArmView(page, 'right', true)
   await moveArmView(page, 'left')
@@ -310,6 +320,7 @@ async function verifyLaunch(url, side) {
 
   try {
     assert.equal(await page.evaluate(() => window.tiltoDesktop.version), nextVersion)
+    assert.equal(await page.locator('#flippedPhone').getAttribute('aria-checked'), 'true')
 
     const result = await page.evaluate(async () => (await fetch('/receiver/installed.json')).json())
     assert.deepEqual(result, { activated: true })

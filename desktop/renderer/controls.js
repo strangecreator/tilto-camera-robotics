@@ -1,4 +1,5 @@
 import { el, paint, clamp, setupJoints } from './instruments.js'
+import { phoneInput } from './phone-input.js'
 
 const commands = [
   ['Travel', 'S', 'W', 'KeyS', 'KeyW'],
@@ -68,15 +69,16 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     const keys = new Set(keyboard)
     for (const group of held.values()) for (const key of group.split(' ')) keys.add(key)
     const idle = action || joint || !active()
+    const input = idle ? { keys: [], dx: 0, dy: 0 } : phoneInput(keys, dx, dy, settings.flippedPhone)
 
     socket.send(
       JSON.stringify({
         type: 'input',
         seq: ++seq,
         tick: last.tick,
-        keys: idle ? [] : [...keys],
-        dx: idle ? 0 : clamp(dx, -8192, 8192),
-        dy: idle ? 0 : clamp(dy, -8192, 8192),
+        keys: input.keys,
+        dx: clamp(input.dx, -8192, 8192),
+        dy: clamp(input.dy, -8192, 8192),
         look: looking(),
         speed: clamp(settings.speed, 0.1, 1),
         smooth: true,
@@ -103,6 +105,15 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     if (!active()) return
     clearInput()
     send(name)
+  }
+
+  function flipPhone() {
+    // Drop held keys, drag deltas and any planned move before switching frames.
+    clearInput()
+    if (active()) send('hold')
+    settings.flippedPhone = !settings.flippedPhone
+    log('flip', { enabled: Number(settings.flippedPhone) })
+    draw()
   }
 
   function acquire() {
@@ -172,6 +183,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
       if (!videoReady()) return disconnect()
 
       log('control_open', { attempt })
+      if (settings.flippedPhone) log('flip', { enabled: 1 })
       ws.send(JSON.stringify({ type: 'auth', token, viewToken: room.viewToken }))
     }
 
@@ -390,5 +402,5 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
   })
 
   draw()
-  return { connect, disconnect, stop, draw }
+  return { connect, disconnect, stop, draw, flipPhone }
 }
