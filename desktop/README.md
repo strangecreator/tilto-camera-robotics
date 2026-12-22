@@ -150,6 +150,15 @@ The packaging step writes the validated addresses into `receiver/deployment.json
 Saved user settings override the defaults. Clearing the update directory restores the automatic path.
 A portable build without these variables starts with blank addresses. The user can set them in Settings.
 
+## Update Receiver
+
+Leave the meeting, open **Settings** and choose **Check for updates**. When **Update** appears at the top of the panel,
+select it and confirm **Install and restart**. Verify the version under **Software updates** after relaunch.
+
+Receiver retries a timed-out check once using the same update directory. If the check keeps failing,
+download the Receiver package for your system and processor from your server’s Downloads page. Quit Receiver
+before replacing the app. A signed in-app update uses the same approval step on all three platforms.
+
 ## Publish an update
 
 The receiver reads `/updates/latest.json` by default. Tilto Board uses a [separate feed](../controller/README.md#updates)

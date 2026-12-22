@@ -3,6 +3,7 @@ import { setupArmView } from './arm-view.js'
 import { el, track } from './instruments.js'
 import { videoOutput } from './stabilizer.js'
 import { subscription } from './subscription.js'
+import { checkRelease, updateIssue } from './update-check.js'
 import { defaults, deployment, settings, save, preferences, updateDirectory } from './preferences.js'
 
 import { parseInvite, parseControlCode } from '/shared/meeting.js'
@@ -276,13 +277,18 @@ async function check() {
       return
     }
     el('updateStatus').textContent = 'Checking…'
-    const result = await desktop.checkUpdate(url)
+    const result = await checkRelease(
+      () => desktop.checkUpdate(url),
+      () => serial === checking,
+      () => { el('updateStatus').textContent = 'Retrying…' }
+    )
+
     if (serial !== checking) return
     el('updateStatus').textContent = result ? 'Version ' + result.version + ' available' : 'Up to date'
     el('update').hidden = !result
     el('update').title = result ? 'Install ' + result.version : ''
   } catch (error) {
-    if (serial === checking) el('updateStatus').textContent = error.message
+    if (serial === checking) el('updateStatus').textContent = updateIssue(error).message
   } finally {
     if (serial === checking) el('check').disabled = !updateDirectory()
   }
@@ -302,14 +308,16 @@ el('export').onclick = async () => {
 el('check').onclick = check
 el('update').onclick = async () => {
   if (call || installing) return
+  el('check').disabled = true
   installing = el('update').disabled = el('join').disabled = true
   el('update').textContent = 'Updating…'
   try {
     if (await desktop.installUpdate()) return
   } catch (error) {
     panel(true)
-    el('updateStatus').textContent = error.message
+    el('updateStatus').textContent = updateIssue(error, true).message
   }
+  el('check').disabled = !updateDirectory()
   installing = el('update').disabled = el('join').disabled = false
   el('update').textContent = 'Update'
 }

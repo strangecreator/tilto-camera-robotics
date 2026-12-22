@@ -5,6 +5,7 @@ const switches = document.querySelectorAll('[data-os]')
 const problem = one('.problem')
 const notes = {
   receiver: {
+    '0.1.15': 'Automatic retry for interrupted update checks',
     '0.1.14': 'New meeting server address and flipped phone controls',
     '0.1.13': 'Flipped phone controls and 3D preview',
     '0.1.12': 'Renamed the model panel to 3D view',

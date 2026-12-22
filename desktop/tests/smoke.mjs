@@ -278,7 +278,7 @@ async function exercise(url, calls) {
     await preferences(page, url)
     await checkArmView(page)
     await checkPairing(page, url)
-    assert.deepEqual(calls, ['/updates/latest.json'])
+    assert.deepEqual(calls, ['/updates/latest.json', '/updates/latest.json'])
     calls.length = 0
 
     const actual = await page.evaluate(async base => {
@@ -349,10 +349,16 @@ const server = createServer()
 try {
   const { bytes, release } = await prepare()
   const calls = []
+  let firstCheck = true
 
   server.on('request', (request, response) => {
     calls.push(request.url)
     response.setHeader('Access-Control-Allow-Origin', 'tilto://app')
+
+    if (request.url === '/updates/latest.json' && firstCheck) {
+      firstCheck = false
+      return response.writeHead(503).end()
+    }
 
     if (request.url === '/updates/latest.json') response.end(JSON.stringify(release))
     else if (request.url === '/updates/' + archiveName(release)) response.end(bytes)
