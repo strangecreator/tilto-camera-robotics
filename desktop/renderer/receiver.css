@@ -21,12 +21,17 @@
   -webkit-font-smoothing: antialiased;
 }
 body {
+  --panel-width: clamp(342px, 27vw, 400px);
+  --header-height: 64px;
   margin: 0;
   display: grid;
-  grid-template-columns: 1fr clamp(342px, 27vw, 400px);
+  grid-template-columns: minmax(0, 1fr) var(--panel-width);
   height: 100vh;
   overflow: hidden;
   user-select: none;
+}
+body:has(#rightPanel[hidden]) {
+  --panel-width: 0px;
 }
 aside {
   background: var(--panel);
@@ -44,28 +49,57 @@ summary {
   align-items: center;
 }
 header {
-  height: 64px;
+  height: var(--header-height);
   flex-shrink: 0;
   padding: 0 20px;
-  gap: 12px;
+  gap: 8px;
   border-bottom: 1px solid var(--line);
+}
+header:has(#update:not([hidden])) {
+  gap: 6px;
+  padding-inline: 14px;
+}
+#update {
+  padding-inline: 8px;
 }
 #returnHome {
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-#settings {
+.panelButton {
   padding: 7px;
   line-height: 0;
 }
-#settings svg {
+.panelButton svg {
   stroke: currentColor;
   fill: none;
   width: 19px;
   height: 19px;
   stroke-width: 1.55;
   stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#videoControls {
+  position: fixed;
+  top: calc((var(--header-height) - 35px) / 2);
+  right: 20px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#videoControls #stop:disabled {
+  display: none;
+}
+#videoControls button {
+  box-shadow: 0 2px 8px #0004;
+}
+body:has(#rightPanel[hidden]) #location {
+  right: 68px;
+}
+body:has(#videoControls #stop:enabled) #location {
+  right: 163px;
 }
 .scroller {
   overflow-y: auto;
@@ -274,6 +308,7 @@ p {
   border-color: #604338;
 }
 #steady span,
+#levelHorizon span,
 #flippedPhone span {
   min-width: 1.65em;
 }
@@ -706,8 +741,8 @@ h1 {
   font: 10px var(--mono);
 }
 @media (max-height: 760px) {
-  header {
-    height: 52px;
+  body {
+    --header-height: 52px;
   }
   section,
   .section {
@@ -728,7 +763,7 @@ h1 {
 
 /* The model keeps its own camera and never overlays the video. */
 body:has(#armLeft:not([hidden])) {
-  grid-template-columns: clamp(240px, 25vw, 460px) minmax(0, 1fr) clamp(342px, 27vw, 400px);
+  grid-template-columns: clamp(240px, 25vw, 460px) minmax(0, 1fr) var(--panel-width);
 }
 #armLeft {
   min-width: 0;

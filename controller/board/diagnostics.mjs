@@ -46,6 +46,8 @@ export function project(source, row) {
   if (!Number.isFinite(ms)) throw Error('Missing event time')
   const { event, ...rest } = row
   const data = filter(rest)
+  // The relay's existing input mode field accepts a boolean on older deployments too.
+  if (event === 'input' && typeof row.levelHorizon === 'boolean') data.mode = row.levelHorizon
   let kind = event
   if (source === 'station') {
     kind = stationEvents.find((key) => Object.hasOwn(row, key)) ?? (row.positions ? 'sample' : event)

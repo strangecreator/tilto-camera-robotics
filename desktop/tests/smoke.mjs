@@ -60,6 +60,25 @@ async function start() {
   }
 }
 
+async function checkPanelCollapse(page, leftDocked = false) {
+  const stage = page.locator('#stage')
+  const panel = page.locator('aside#rightPanel')
+  const show = page.locator('#showPanel')
+  const width = (await stage.boundingBox()).width
+
+  assert(await show.isHidden())
+  await panel.locator('header #hidePanel').click()
+  await show.waitFor({ state: 'visible' })
+  assert(await panel.isHidden())
+  assert((await stage.boundingBox()).width > width)
+  if (leftDocked) assert(await page.locator('#armLeft #armCanvas').isVisible())
+
+  await show.click()
+  await panel.waitFor({ state: 'visible' })
+  assert(await show.isHidden())
+  assert.equal((await stage.boundingBox()).width, width)
+}
+
 async function preferences(page, url) {
   const change = async (changed) => {
     for (const id of ['save', 'cancel']) assert.equal(await page.locator('#' + id).isEnabled(), changed)
@@ -78,6 +97,12 @@ async function preferences(page, url) {
   assert.match(await page.locator('#emptyHint').textContent(), /paste its code/)
   assert.match(await page.locator('#look').getAttribute('title'), /pan and tilt.*Esc/)
 
+  const horizon = page.locator('#motion').getByRole('switch', { name: 'Auto roll correction' })
+  assert.equal(await horizon.isChecked(), true)
+  await horizon.click()
+  assert.equal(await horizon.isChecked(), false)
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tilto.receiver.v1')).levelHorizon), false)
+
   const stabilization = page.getByRole('switch', { name: 'Stabilization' })
   assert.equal(await stabilization.isChecked(), true)
   await stabilization.click()
@@ -85,6 +110,7 @@ async function preferences(page, url) {
   assert.equal(await page.locator('#filters').isHidden(), true)
   assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('tilto.receiver.v1')).steady), 'raw')
   await page.reload()
+  assert.equal(await horizon.isChecked(), false)
   assert.equal(await stabilization.isChecked(), false)
   assert.equal(await page.locator('#filters').isHidden(), true)
   await stabilization.press('Space')
@@ -122,7 +148,16 @@ async function preferences(page, url) {
   assert.equal(await page.locator('#feed').inputValue(), url + '/updates/')
   await page.locator('#feed').fill(url + '/independent/')
   await page.locator('#server').fill('https://camera.example')
+  const scroll = await page.locator('#settingsBody').evaluate(body => {
+    body.scrollTop = body.scrollHeight
+    return body.scrollTop
+  })
+  await checkPanelCollapse(page)
+  assert(await page.locator('#preferences').isVisible())
+  assert.equal(await page.locator('#settingsBody').evaluate(body => body.scrollTop), scroll)
+  assert.equal(await page.locator('#server').inputValue(), 'https://camera.example')
   assert.equal(await page.locator('#feed').inputValue(), url + '/independent/')
+  await change(true)
   await page.locator('#cancel').click()
   await page.locator('#settings').click()
   assert.equal(await page.locator('#settingsBody').evaluate(body => body.scrollTop), 0)
@@ -266,6 +301,7 @@ async function checkArmView(page) {
   await toggleArmView(page, 'right', false)
   await toggleArmView(page, 'right', true)
   await moveArmView(page, 'left')
+  await checkPanelCollapse(page, true)
   await toggleArmView(page, 'left', false)
   await toggleArmView(page, 'left', true)
   await toggleArmView(page, 'left', false)
@@ -321,6 +357,7 @@ async function verifyLaunch(url, side) {
   try {
     assert.equal(await page.evaluate(() => window.tiltoDesktop.version), nextVersion)
     assert.equal(await page.locator('#flippedPhone').getAttribute('aria-checked'), 'true')
+    assert.equal(await page.locator('#levelHorizon').getAttribute('aria-checked'), 'false')
 
     const result = await page.evaluate(async () => (await fetch('/receiver/installed.json')).json())
     assert.deepEqual(result, { activated: true })

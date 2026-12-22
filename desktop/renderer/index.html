@@ -38,16 +38,32 @@
         </div>
       </div>
     </main>
-    <aside>
+    <div id="videoControls" hidden>
+      <button id="showPanel" type="button" class="panelButton" aria-controls="rightPanel" aria-expanded="false"
+              title="Show right panel" aria-label="Show right panel">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="2.5" y="4" width="19" height="16" rx="3" />
+          <path d="M15 4v16M10.5 9l-3 3 3 3" />
+        </svg>
+      </button>
+    </div>
+    <aside id="rightPanel">
       <header>
         <h2 id="panelTitle">Meeting</h2>
         <span id="connection" class="tag" role="status">Offline</span>
         <button id="update" class="mint" hidden>Update</button>
-        <button id="settings" title="Settings" aria-label="Settings" aria-pressed="false">
+        <button id="settings" class="panelButton" title="Settings" aria-label="Settings" aria-pressed="false">
           <svg viewBox="0 0 24 24">
             <path d="M3 7h3m5 0h10M3 17h10m5 0h3" />
             <circle cx="8.5" cy="7" r="2.5" />
             <circle cx="15.5" cy="17" r="2.5" />
+          </svg>
+        </button>
+        <button id="hidePanel" type="button" class="panelButton" aria-controls="rightPanel" aria-expanded="true"
+                title="Hide right panel" aria-label="Hide right panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="2.5" y="4" width="19" height="16" rx="3" />
+            <path d="M15 4v16M7.5 9l3 3-3 3" />
           </svg>
         </button>
       </header>
@@ -160,6 +176,19 @@
               title="Use when the camera faces the opposite side of the clamp"
             >
               <span>Off</span>
+            </button>
+          </div>
+          <div class="row">
+            <label id="levelHorizonLabel" for="levelHorizon">Auto roll correction</label>
+            <button
+              id="levelHorizon"
+              class="toggle"
+              role="switch"
+              aria-checked="true"
+              aria-labelledby="levelHorizonLabel"
+              title="Level the camera while steering. Turn off to use the Roll buttons and arrow keys."
+            >
+              <span>On</span>
             </button>
           </div>
           <div class="row" id="speedLine">

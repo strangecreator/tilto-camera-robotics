@@ -1,6 +1,6 @@
 import { controls } from './controls.js'
 import { setupArmView } from './arm-view.js'
-import { el, track } from './instruments.js'
+import { el, track, showToggle } from './instruments.js'
 import { videoOutput } from './stabilizer.js'
 import { subscription } from './subscription.js'
 import { checkRelease, updateIssue } from './update-check.js'
@@ -55,7 +55,26 @@ const arm = controls(
   showArm
 )
 
+function setPanelVisible(visible) {
+  const panel = el('rightPanel')
+  if (panel.hidden === !visible) return
+  arm.hold()
+  // Keep the same Stop action available over the video, outside its drag surface.
+  if (visible) el('enable').after(el('stop'))
+  else el('showPanel').before(el('stop'))
+  panel.hidden = !visible
+  el('videoControls').hidden = visible
+  el(visible ? 'hidePanel' : 'showPanel').focus({ preventScroll: true })
+}
+
+el('hidePanel').onclick = () => setPanelVisible(false)
+el('showPanel').onclick = () => setPanelVisible(true)
+el('moveArmView').addEventListener('click', () => {
+  if (el('armLeft').hidden) setPanelVisible(true)
+})
+
 function showCodes() {
+  setPanelVisible(true)
   const joined = !!meeting
   el('inCall').hidden = !joined
   el('id').textContent = meeting?.id || ''
@@ -223,17 +242,11 @@ function sliders() {
   }
 }
 
-function showToggle(id, enabled) {
-  const toggle = el(id)
-  toggle.setAttribute('aria-checked', String(enabled))
-  toggle.querySelector('span').textContent = enabled ? 'On' : 'Off'
-}
-
-showToggle('flippedPhone', settings.flippedPhone)
-el('flippedPhone').onclick = () => {
-  arm.flipPhone()
-  showToggle('flippedPhone', settings.flippedPhone)
-  save(message)
+for (const key of ['flippedPhone', 'levelHorizon']) {
+  el(key).onclick = () => {
+    arm.toggleMotion(key)
+    save(message)
+  }
 }
 
 function showStabilization() {
@@ -314,6 +327,7 @@ el('update').onclick = async () => {
   try {
     if (await desktop.installUpdate()) return
   } catch (error) {
+    setPanelVisible(true)
     panel(true)
     el('updateStatus').textContent = updateIssue(error, true).message
   }

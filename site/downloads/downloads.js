@@ -5,6 +5,7 @@ const switches = document.querySelectorAll('[data-os]')
 const problem = one('.problem')
 const notes = {
   receiver: {
+    '0.1.16': 'Auto roll correction and a collapsible control panel',
     '0.1.15': 'Automatic retry for interrupted update checks',
     '0.1.14': 'New meeting server address and flipped phone controls',
     '0.1.13': 'Flipped phone controls and 3D preview',
@@ -23,6 +24,7 @@ const notes = {
     '0.1.0': 'First release'
   },
   board: {
+    '0.1.11': 'Automatic horizon leveling while steering',
     '0.1.10': 'New update server address',
     '0.1.9': 'Control timing and motor diagnostics',
     '0.1.8': 'USB pairing and remote control'

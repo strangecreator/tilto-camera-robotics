@@ -9,6 +9,7 @@ export const defaults = {
   armSide: 'right',
   armVisible: true,
   flippedPhone: false,
+  levelHorizon: true,
   speed: 1,
   steady: 'steady',
   strength: 90,

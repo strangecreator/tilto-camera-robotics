@@ -30,6 +30,21 @@ Keep these files together. For a different arm, prepare its own adapter identity
    Try A, D, W and the mouse. The instrument scales and joint readouts follow the planner while the physical arm stays still.
 7. Select **Stop** on the receiver, then **Stop and disconnect** in Tilto Board.
 
+### Auto roll correction
+
+Receiver 0.1.16 and Board 0.1.11 add **Motion → Auto roll correction**. The planner uses the camera frame at
+Reset as its level reference. It spends available joint travel on roll correction during steering. At the edge
+of reach it can accept a small bank to continue moving. It checks each new path against joint speed, travel
+and clearance limits. The correction fades when the lens points nearly straight up or down.
+
+Run `node tools/horizon-check.mjs` from this directory to compare both modes offline. The test drives the
+simulated Board through camera-relative movement, sustained pans, reversals, combined controls and target positions.
+The position test allows 10 mm of lens error and reports separately which targets need a brief tilt to change the framing.
+
+To build the standalone simulator from the original SO101 export, run
+`node tools/movement.mjs original.html updated.html`. Use a new destination file. The tool verifies the original
+export and copies the roll correction function from the Board solver.
+
 ## Supervised USB operation
 
 Keep a local operator beside the arm with a physical power cutoff, a clear work area and support for the links and phone.
@@ -154,9 +169,13 @@ Send a state about every 50 ms while the operator is present. The following valu
   "torque": true, "engaged": 6, "canRelease": true, "moving": false, "marked": false,
   "status": "In control", "joints": [0,-21,-39,60,0,0], "target": [0,-21,-39,60,0,0],
   "limits": [[-105,105],[-104,98],[-80,100],[-98,86],[-90,90],[null,null]],
-  "pan": 0, "tilt": 0, "roll": 0, "height": 330, "delta": [0,0,0]
+  "pan": 0, "tilt": 0, "roll": 0, "levelHorizon": true, "height": 330, "delta": [0,0,0]
 }
 ```
+
+The optional boolean `levelHorizon` in state advertises support and reports the planner's mode. Receiver sends
+the selected value on input packets. True disables manual roll keys. Omitting the field preserves the original
+behavior for older Receivers. Input diagnostics store this boolean as `mode` on the relay.
 
 `active` grants operator input. `engaged` counts holding motors, and `torque` is true when all six hold. The arrays follow joint order J1 to J6. Measured `joints` are distinct from the current planner `target`. The HUD uses the kinematic lens pose. Angles are degrees and height is in millimetres. `delta` gives right, forward and up from Reset in millimetres. The simulator represents unrestricted J6 travel as null endpoints. The physical station reports the signed travel available on its hardware.
 

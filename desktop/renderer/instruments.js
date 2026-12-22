@@ -4,6 +4,17 @@ export const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 const deg = (x) => (Number.isFinite(x) ? (Math.abs(x) < 0.05 ? 0 : x).toFixed(1).replace('-', '−') + '°' : '—')
 const axes = ['Base', 'Shoulder', 'Elbow', 'Wrist bend', 'Roll', 'Head pan']
 
+export function showToggle(id, enabled, unavailable = '') {
+  const toggle = el(id)
+  const value = toggle.querySelector('span')
+  const checked = String(enabled && !unavailable)
+  const text = unavailable || (enabled ? 'On' : 'Off')
+
+  if (toggle.disabled !== !!unavailable) toggle.disabled = !!unavailable
+  if (toggle.getAttribute('aria-checked') !== checked) toggle.setAttribute('aria-checked', checked)
+  if (value.textContent !== text) value.textContent = text
+}
+
 export function track(input, center = Number(input.min)) {
   const pos = (n) => 100 * clamp((n - input.min) / (input.max - input.min), 0, 1)
   input.style.setProperty('--a', Math.min(pos(center), pos(input.value)) + '%')

@@ -644,7 +644,7 @@ export function createSolver(DIMS) {
     if (r.q === q) return blocked()
     for (const fraction of [1, 0.6, 0.3]) {
       const next = fraction === 1 ? r.q : q.map((v, j) => mix(v, r.q[j], fraction))
-      const p = keepHorizon(m, q, next, horizon(ref), limit)
+      const p = keepHorizon(m, q, next, ref.heldRoll ?? horizon(ref), limit)
       if (!p) continue
       const now = fk(m, p),
         d = now.p.clone().sub(s.p),
@@ -860,7 +860,7 @@ export function createSolver(DIMS) {
     if (result.why || result.q === q || input.roll) return result
     // The coordinated travel solvers have already swept the projected step.
     if (!input.pan && !input.tilt && !result.routing) return result
-    const corrected = keepHorizon(m, q, result.q, horizon(memory.start), 90 * dt)
+    const corrected = keepHorizon(m, q, result.q, memory.start.heldRoll ?? horizon(memory.start), 90 * dt)
     if (!corrected) {
       memory.route = memory.prev = null
       return { q, why: result.reason || 'Horizon limit', gain: 0 }
@@ -1168,6 +1168,89 @@ export function createSolver(DIMS) {
     return { q: next, assisted: true, reason: route.reason, routing: true }
   }
 
+  // Horizon assist is shared with the standalone simulator. The original solver still
+  // chooses the path. Spend spare joint travel on optical roll, even when J6 faces sideways.
+  function levelStep(m, q, input, dt, memory, result, zeroRoll) {
+    const { travel = 0, slide = 0, lift = 0, pan = 0, tilt = 0, roll = 0 } = input
+    const mm = Math.hypot(travel, slide, lift)
+    const turn = Math.hypot(pan, tilt)
+    if (roll || !memory.start || result.routing || result.retracing || mm + turn < 1e-7) return result
+
+    const ref = memory.start
+    const nominal = result.why ? q : result.q
+    const s = fk(m, nominal)
+    const frame = lookFrame(s)
+    const error = angleDiff(zeroRoll, frame.roll)
+    const limit = 90 * dt
+    if (frame.scale < 0.1 || (!result.why && (Math.abs(error) < 0.01 || nominal === q))) return result
+    const cols = lookColumns(s, frame)
+    const along = memory.along
+    const commit = (next, pose) => {
+      ref.heldRoll = horizon(pose)
+      memory.prev = next.map((v, j) => (v - q[j]) / dt)
+      memory.stop = null
+      return { ...result, q: next, why: '', assisted: true }
+    }
+
+    // At a hard horizon stop try a small bank only if it buys forward progress.
+    // Never trade joint travel limits, collision clearance or the original framing envelope.
+    if (result.why) {
+      if ((turn && mm) || Math.abs(error) > 9) return result
+      const dp = along.clone().multiplyScalar(mm)
+      const pitch = Math.cos(frame.roll * rad) * tilt + Math.sin(frame.roll * rad) * pan
+      const yaw = frame.scale * (Math.cos(frame.roll * rad) * pan - Math.sin(frame.roll * rad) * tilt)
+      const target = [...dp, pitch, yaw, 0]
+      const weight = mm ? 3 : 55
+      const model = taskMatrix(cols, target, [1, 1, 1, weight, weight, mm ? 5 : 42], along, mm ? 16 : 0, 0.28)
+      dampExtension(s, model, along)
+      const faces = speedFaces(m, q, limit)
+      const allowance = Math.min(9 * dt, mm * 0.15 + turn * 0.3)
+      for (const sign of [-1, 1]) faces.push({ a: cols.map((c) => sign * c[5]), b: allowance })
+      const next = tryStep(m, q, model, faces).q
+      if (next === q || sweepCheck(m, q, next).why) return result
+      const pose = fk(m, next)
+      const d = lookDelta(s, pose, frame)
+      if (Math.abs(d[5]) > allowance + 1e-6 || Math.abs(angleDiff(zeroRoll, horizon(pose))) > 9) return result
+      const moved = pose.p.clone().sub(s.p)
+
+      if (mm) {
+        const progress = moved.dot(along)
+        const drift = pose.p.clone().sub(ref.p).projectOnPlane(along)
+        if (progress < 0.08 * mm || progress > 1.02 * mm || moved.projectOnPlane(along).length() > progress) return result
+        if (drift.length() > 18 || pose.f.angleTo(ref.f) > 34 * rad || pose.f.angleTo(s.f) > 26 * dt * rad) return result
+      } else {
+        const progress = d[3] * pitch + d[4] * yaw
+        const across = d[3] * yaw - d[4] * pitch
+        if (progress < 0.08 * (pitch ** 2 + yaw ** 2) || Math.abs(across) > progress || moved.length() > turn * 4)
+          return result
+        if (Math.abs(lookFrame(pose).pitch) > 89.5) return result
+      }
+      return commit(next, pose)
+    }
+
+    // Fade as the lens approaches the vertical, where a horizontal bearing is ambiguous.
+    const rate = Math.min(21 * dt, 0.3 * mm + 0.78 * turn) * smooth((frame.scale - 0.1) / 0.25)
+    const bank = clamp(error * Math.min(1, 6 * dt), -rate, rate)
+    const task = taskMatrix(cols, [0, 0, 0, 0, 0, bank], [1, 1, 1, 22, 22, 8], along, 12, 0.3)
+    const faces = speedFaces(m, q, limit)
+    const step = nominal.map((v, j) => v - q[j])
+    for (const face of faces) face.b = clamp(face.b - inner(face.a, step), 0, 35 * dt)
+    const correction = constrainedStep(task.H, task.g, faces)
+    const positionBudget = Math.min(0.16 * s.p.distanceTo(fk(m, q).p) + 0.32 * turn, 14 * dt)
+    const aimBudget = Math.min(0.045 * mm + 0.1 * turn, 4 * dt)
+
+    for (const fraction of [1, 0.5, 0.25, 0.125]) {
+      const next = nominal.map((v, j) => v + correction[j] * fraction)
+      const pose = fk(m, next)
+      const residual = angleDiff(zeroRoll, horizon(pose))
+      if (Math.abs(residual) >= Math.abs(error) || Math.abs(angleDiff(residual, error)) > rate + 1e-4) continue
+      if (pose.p.distanceTo(s.p) > positionBudget || pose.f.angleTo(s.f) > aimBudget * rad) continue
+      if (maxAbs(next.map((v, j) => v - q[j])) > limit + 1e-7 || sweepCheck(m, q, next).why) continue
+      return commit(next, pose)
+    }
+    return result
+  }
+
   const origin = fk('E', home)
 
   function readouts(q) {
@@ -1186,9 +1269,11 @@ export function createSolver(DIMS) {
     readouts,
     check: (q) => bounds('E', q).why,
     sweep: (a, b) => sweepCheck('E', a, b).why,
-    step(q, input, dt, memory, straight) {
+    step(q, input, dt, memory, straight, levelHorizon = false) {
       straightOnly = straight
-      return solveCamera('E', q, input, dt, memory, true)
+      const result = solveCamera('E', q, input, dt, memory, true)
+      if (!levelHorizon || straight) return result
+      return levelStep('E', q, input, dt, memory, result, horizon(origin))
     }
   }
 }

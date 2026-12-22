@@ -55,6 +55,7 @@ test('malformed, mixed and stale input never arms the simulated device', () => {
     { speed: 1.6 },
     { path: 'fast' },
     { smooth: 1 },
+    { levelHorizon: 'false' },
     { joint: [5, 9] },
     { action: '', joint: [-1, 4] },
     { action: '', joint: [1, Infinity] },
@@ -202,6 +203,38 @@ test('A, D, W, S, lift, roll, drag and Look use the physical camera axes', () =>
   assert.ok(run({ dx: 4, dy: 4 }).pan < 0)
   assert.ok(run({ dx: 4, look: true }).pan > 0)
   assert.ok(run({ dy: 4, look: true }).tilt < 0)
+})
+
+test('auto roll correction leaves idle poses alone, blocks manual roll and levels during steering', () => {
+  for (const key of ['ArrowLeft', 'ArrowRight']) {
+    const { send } = rig()
+    send({ action: 'acquire' })
+    for (let i = 0; i < 10; i++) send({ keys: [key], levelHorizon: false })
+    const banked = send({ action: 'hold' })
+    assert.ok(Math.abs(banked.roll) > 9)
+
+    const level = (keys = []) => send({ keys, levelHorizon: true })
+    assert.equal(level().levelHorizon, true)
+    for (let i = 0; i < 8; i++) assert.deepEqual(level([key]).joints, banked.joints)
+    for (let i = 0; i < 25; i++) level([key, 'PanRight'])
+    const end = level()
+    assert.ok(end.pan - banked.pan > 30)
+    assert.ok(Math.abs(end.roll) < Math.abs(banked.roll) / 2)
+
+    const stopped = send({ levelHorizon: true, action: 'stop' })
+    assert.equal(stopped.engaged, 6)
+    assert.deepEqual(level(['KeyW']).joints, stopped.joints)
+  }
+})
+
+test('switching correction on cancels a held roll and its smoothing history', () => {
+  const { send } = rig()
+  send({ action: 'acquire' })
+  for (let i = 0; i < 5; i++) send({ keys: ['ArrowLeft'] })
+  const q = send({ levelHorizon: true, action: 'hold' }).joints
+  for (let i = 0; i < 12; i++) assert.deepEqual(send({ levelHorizon: true }).joints, q)
+  for (let i = 0; i < 8; i++) send({ keys: ['ArrowRight'], levelHorizon: false })
+  assert.ok(send().roll < 0)
 })
 
 test('continuous turns maintain phase, reset takes nearest arc, Stop and release are distinct', () => {

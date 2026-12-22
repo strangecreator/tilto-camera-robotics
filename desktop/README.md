@@ -18,6 +18,9 @@ A temporary video interruption pauses motion. Select **Acquire** again after the
 If Tilto Board disconnects, ask for its new **Control code** and choose **Pair arm** in the current call.
 The meeting code remains valid until the meeting ends. For connection issues see [meeting diagnostics](../docs/diagnostics.md).
 
+Use the panel icon beside **Settings** for a larger picture. Click the icon in the upper right to bring back the controls.
+Changing the layout holds the arm. You can steer again with the keyboard or mouse and use **Stop** over the video.
+
 ## Flipped phone
 
 Turn on **Motion → Flipped phone** when the lens faces the opposite way in the clamp with the phone still upright.
@@ -27,6 +30,15 @@ Shift+W/S still lifts and lowers the phone. Horizontal aiming keeps its directio
 The switch starts off. The Receiver remembers it between sessions. Changing it during control sends Hold and clears held inputs.
 Press a key or start a fresh drag to move again. The 3D phone and its camera cone turn together.
 Joint readings, direct joint controls, Return to start and the Board’s best-effort planner keep their physical reference.
+
+## Auto roll correction
+
+**Motion → Auto roll correction** starts on. As you steer, the Board tries to keep the picture upright and allows some
+roll when the arm needs it to keep moving. This mode disables the Roll buttons and the **←** and **→** keys.
+Turn it off to bank the camera manually and keep that angle as you move.
+
+The Receiver saves this choice. Changing it during control sends Hold and clears held inputs. Press a key or drag
+again to move. If the switch says **Update Board**, update Tilto Board on the computer connected to the arm.
 
 ## 3D view
 

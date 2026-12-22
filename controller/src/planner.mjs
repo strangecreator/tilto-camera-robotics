@@ -42,6 +42,7 @@ export class Planner {
     this.model = createSolver(limits)
     this.flow = commandGlide()
     this.speed = 1
+    this.levelHorizon = false
     this.hold(home)
   }
 
@@ -66,9 +67,15 @@ export class Planner {
   }
 
   receive(input) {
-    const { action, keys, dx, dy, look, speed, joint, turn } = input
+    const { action, dx, dy, look, speed, joint, turn } = input
+    const leveling = input.levelHorizon ?? this.levelHorizon
+    const keys = leveling ? input.keys.filter((k) => k !== 'ArrowLeft' && k !== 'ArrowRight') : input.keys
     const dragging = dx || dy || keys.some((k) => motionKeys.includes(k))
 
+    if (this.levelHorizon !== leveling) {
+      this.hold()
+      this.levelHorizon = leveling
+    }
     if (action === 'hold') return this.hold()
     if (action === 'mark') this.mark = this.q.slice()
 
@@ -201,7 +208,7 @@ export class Planner {
 
     for (let i = 0; i < n; i++) {
       const prior = settling && this.memory.prev
-      const advance = () => this.model.step(this.q, inc, seconds / n, this.memory, false)
+      const advance = () => this.model.step(this.q, inc, seconds / n, this.memory, false, this.levelHorizon)
       let result = advance()
 
       if (prior && result.why === 'Reach limit') {

@@ -346,6 +346,77 @@ async function checkOrbit(page) {
   assert(await page.locator('#returnHome').isEnabled())
 }
 
+async function checkCollapsedControls(page) {
+  const start = await page.evaluate(() => window.sent.length)
+  await page.keyboard.down('KeyA')
+  await page.locator('#hidePanel').click()
+  await page.waitForSelector('#showPanel:visible')
+  const end = await page.evaluate(() => window.sent.length)
+  await page.waitForFunction(n => window.sent.length >= n + 2, end)
+  await page.keyboard.up('KeyA')
+
+  const inputs = await page.evaluate(n => window.sent.slice(n), start)
+  const hold = inputs.findIndex(input => input.action === 'hold')
+  assert(hold > 0 && inputs.slice(0, hold).some(input => input.keys.includes('KeyA')))
+  assert(inputs.slice(hold).every(input => !input.keys.length && !input.dx && !input.dy))
+  await page.waitForFunction(() => {
+    const stage = document.querySelector('#stage')
+    const video = document.querySelector('#video')
+    const fit = Math.min(stage.clientWidth, stage.clientHeight * video.videoWidth / video.videoHeight)
+    return Math.abs(document.querySelector('#frame').clientWidth - fit) < 1
+  })
+  const stop = await page.locator('#stop').boundingBox()
+  const readout = await page.locator('#location').boundingBox()
+  assert(stop && readout && readout.x + readout.width < stop.x)
+
+  await page.keyboard.down('KeyD')
+  await page.waitForFunction(n => window.sent.slice(n).some(input => input.keys.includes('KeyD')), end)
+  await page.keyboard.up('KeyD')
+  assert(await page.locator('#rightPanel').isHidden())
+  await page.locator('#stop').click()
+  await page.waitForFunction(() => !window.armFrame.active)
+  if (await page.locator('#showPanel').isVisible()) await page.locator('#showPanel').click()
+}
+
+async function checkHorizonSwitch(page, home) {
+  const horizon = page.getByRole('switch', { name: 'Auto roll correction' })
+  assert(await horizon.isEnabled())
+  assert(await horizon.isChecked())
+  assert(await page.evaluate(() => window.sent.every(input => input.levelHorizon === true)))
+
+  const left = page.getByRole('button', { name: 'Roll ←' })
+  const right = page.getByRole('button', { name: 'Roll →' })
+  assert(await left.isDisabled())
+  assert(await right.isDisabled())
+  const start = await page.evaluate(() => window.sent.length)
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.down('KeyA')
+  await page.waitForFunction(() => window.armFrame.delta[0] < -2)
+  await horizon.click()
+  const end = await page.evaluate(() => window.sent.length)
+  await page.waitForFunction(n => window.sent.length >= n + 2, end)
+  await page.keyboard.up('KeyA')
+
+  const inputs = await page.evaluate(n => window.sent.slice(n), start)
+  const hold = inputs.findIndex(input => input.action === 'hold')
+  assert(hold > 0)
+  assert(inputs.every(input => !input.keys.some(key => key === 'ArrowLeft' || key === 'ArrowRight')))
+  assert(inputs.slice(hold).every(input => input.levelHorizon === false && !input.keys.length && !input.dx && !input.dy))
+  assert.equal(await horizon.isChecked(), false)
+  assert(await left.isEnabled())
+  assert(await right.isEnabled())
+  await page.keyboard.down('ArrowLeft')
+  await page.waitForFunction(n => window.sent.slice(n).some(input => input.keys.includes('ArrowLeft')), end)
+  await horizon.click()
+  await page.keyboard.up('ArrowLeft')
+  assert(await horizon.isChecked())
+  assert(await left.isDisabled())
+  assert(await right.isDisabled())
+  await page.locator('#returnHome').click()
+  await page.waitForFunction(old => document.querySelector('#location').textContent === old, home)
+}
+
 async function checkFlippedPhone(page, home) {
   const flip = page.getByRole('switch', { name: 'Flipped phone' })
   await flip.click()
@@ -502,9 +573,10 @@ async function exercise(page, invite, phone, server, control) {
   await page.waitForFunction(() => window.sent.some(input => input.action === 'reset'))
   await page.waitForFunction(old => document.querySelector('#location').textContent === old, before)
   await checkArmPosition(page, false)
+  await checkHorizonSwitch(page, before)
   await checkFlippedPhone(page, before)
+  await checkCollapsedControls(page)
   assert(await page.evaluate(() => window.sent.every(input => input.speed <= 1 && input.path === 'best' && input.smooth)))
-  await page.locator('#stop').click()
   await page.waitForFunction(() => document.querySelector('#stop').disabled)
   assert.equal(await page.locator('#torque').getAttribute('aria-checked'), 'true')
 

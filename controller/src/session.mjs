@@ -19,6 +19,7 @@ export function validate(data, limits) {
     dx = 0,
     dy = 0,
     look = false,
+    levelHorizon = false,
     speed = 1,
     smooth = true,
     path = 'best',
@@ -33,6 +34,7 @@ export function validate(data, limits) {
   if (
     typeof smooth !== 'boolean' ||
     typeof look !== 'boolean' ||
+    typeof levelHorizon !== 'boolean' ||
     !['straight', 'best'].includes(path) ||
     !actions.has(action)
   )
@@ -47,9 +49,8 @@ export function validate(data, limits) {
   }
   if ((action || joint) && (keys.length || dx || dy)) return null
 
-  // Older receivers can still send 1.5×, straight or direct. Validate their
-  // wire format above, then apply one motion profile for every operator.
-  return { tick, seq, keys, dx, dy, look, speed: Math.min(speed, 1), action, joint, turn }
+  // Older receivers omit the switch. Preserve their gesture-relative horizon.
+  return { tick, seq, keys, dx, dy, look, speed: Math.min(speed, 1), levelHorizon, action, joint, turn }
 }
 
 export class Simulation {
@@ -173,6 +174,7 @@ export class Session {
       dx,
       dy,
       speed,
+      levelHorizon: input.levelHorizon,
       action,
       joint,
       look,
@@ -247,6 +249,7 @@ export class Session {
       arming: !!d.arming,
       signalExpired: status === expiryNotice,
       marked: !!p.mark,
+      levelHorizon: p.levelHorizon,
       moving: d.active && (p.moving || !!d.moving),
       canRelease: d.canRelease,
       status,

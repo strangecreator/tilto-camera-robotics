@@ -13,6 +13,13 @@ const token = 'z'.repeat(43)
 const path = '/private/test-folder/port'
 const stationFile = '20260310-121530-310000-station.jsonl'
 
+test('input diagnostics preserve both settings of automatic roll correction', () => {
+  for (const levelHorizon of [true, false]) {
+    const row = project('board', { time, event: 'input', levelHorizon })
+    assert.equal(row.data.mode, levelHorizon)
+  }
+})
+
 async function fixture(t) {
   const logs = await mkdtemp(join(tmpdir(), 'tilto-diagnostics-'))
   // Electron normally keeps the event loop alive while the uploader uses unref'ed timers.

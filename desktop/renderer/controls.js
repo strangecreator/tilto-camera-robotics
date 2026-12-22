@@ -1,5 +1,5 @@
-import { el, paint, clamp, setupJoints } from './instruments.js'
 import { phoneInput } from './phone-input.js'
+import { el, paint, clamp, showToggle, setupJoints } from './instruments.js'
 
 const commands = [
   ['Travel', 'S', 'W', 'KeyS', 'KeyW'],
@@ -11,6 +11,7 @@ const commands = [
   ['Zoom', '−', '+', 'minus', 'plus']
 ]
 const accepted = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft', 'ShiftRight', 'ArrowLeft', 'ArrowRight'])
+const rollKeys = new Set(['ArrowLeft', 'ArrowRight'])
 const stage = el('stage')
 
 export function confirmAction(title, text, label, action) {
@@ -51,6 +52,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
   const live = () => !!(canSend() && last.online && videoReady() && !focusLost && !document.hidden)
   const ready = () => live() && focused()
   const active = () => ready() && enabled && last.active
+  const leveling = () => settings.levelHorizon && typeof last?.levelHorizon === 'boolean'
 
   function clearInput() {
     dx = dy = 0
@@ -68,6 +70,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     }
     const keys = new Set(keyboard)
     for (const group of held.values()) for (const key of group.split(' ')) keys.add(key)
+    if (leveling()) for (const key of rollKeys) keys.delete(key)
     const idle = action || joint || !active()
     const input = idle ? { keys: [], dx: 0, dy: 0 } : phoneInput(keys, dx, dy, settings.flippedPhone)
 
@@ -83,6 +86,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
         speed: clamp(settings.speed, 0.1, 1),
         smooth: true,
         path: 'best',
+        levelHorizon: typeof last.levelHorizon === 'boolean' ? settings.levelHorizon : undefined,
         action,
         joint: action || !active() ? null : joint
       })
@@ -107,12 +111,12 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     send(name)
   }
 
-  function flipPhone() {
-    // Drop held keys, drag deltas and any planned move before switching frames.
+  function toggleMotion(key) {
+    // Drop held keys, drag deltas and any planned move before switching modes.
     clearInput()
+    settings[key] = !settings[key]
     if (active()) send('hold')
-    settings.flippedPhone = !settings.flippedPhone
-    log('flip', { enabled: Number(settings.flippedPhone) })
+    if (key === 'flippedPhone') log('flip', { enabled: Number(settings.flippedPhone) })
     draw()
   }
 
@@ -151,8 +155,14 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     el('torque').title = holding && !state.canRelease ? 'Local operator controls torque release' : 'Toggle holding torque'
     el('enable').hidden = !holding || drive
     el('enable').disabled = !ready() || acquiring
+    const olderBoard = state && typeof state.levelHorizon !== 'boolean'
+    showToggle('flippedPhone', settings.flippedPhone)
+    showToggle('levelHorizon', settings.levelHorizon, olderBoard ? 'Update Board' : '')
+
     stage.classList.toggle('active', !!drive)
-    for (const button of document.querySelectorAll('[data-motion]')) button.disabled = !drive
+    for (const button of document.querySelectorAll('[data-motion]')) {
+      button.disabled = !drive || (button.dataset.motion === 'roll' && leveling())
+    }
     if (!state && el('question').open) el('question').close()
     paint(state, drive)
     showArm(state, !el('unpairArm').hidden)
@@ -302,9 +312,9 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
       button.setAttribute('aria-label', button.title)
       if (name === 'Zoom') button.onclick = () => output.changeZoom(key === 'plus' ? 1.12 : 1 / 1.12)
       else {
-        button.dataset.motion = ''
+        button.dataset.motion = rollKeys.has(key) ? 'roll' : ''
         button.onpointerdown = (e) => {
-          if (!active() || e.button !== 0) return
+          if (button.disabled || !active() || e.button !== 0) return
           e.preventDefault()
           button.setPointerCapture(e.pointerId)
           held.set(e.pointerId, key)
@@ -318,7 +328,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
               if (held.delete(e.pointerId)) button.classList.remove('pressed')
             }
         button.onclick = (e) => {
-          if (e.detail !== 0 || !active()) return
+          if (button.disabled || e.detail !== 0 || !active()) return
           held.set('tap', key)
           send()
           held.delete('tap')
@@ -345,7 +355,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     if (e.code === 'KeyR' && !e.repeat) return action('reset')
     if (!accepted.has(e.code)) return
     e.preventDefault()
-    if (e.repeat || keyboard.has(e.code)) return
+    if (e.repeat || keyboard.has(e.code) || (leveling() && rollKeys.has(e.code))) return
     keyboard.add(e.code)
     send()
   })
@@ -402,5 +412,5 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
   })
 
   draw()
-  return { connect, disconnect, stop, draw, flipPhone }
+  return { connect, disconnect, stop, draw, toggleMotion, hold: () => action('hold') }
 }
