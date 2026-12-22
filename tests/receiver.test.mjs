@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 
 import { estimate, Stabilizer } from '../desktop/renderer/stabilizer.js'
+import { migrateServer } from '../desktop/renderer/server-settings.js'
 import { invite, meetingCode, parseInvite, parseControlCode, serverAddress } from '../shared/meeting.js'
 
 const origin = 'https://camera.example'
@@ -42,6 +43,36 @@ test('the board grant is specific to one server and one meeting', () => {
   ]) {
     assert.throws(() => parseControlCode(invalid, room), /control code from the board app/)
   }
+})
+
+test('a signed host migration accepts prior grants only for the same meeting at the new origin', () => {
+  const deployment = { server: 'https://new.example', previousServer: origin }
+  const joined = { ...room, origin: deployment.server }
+  assert.equal(parseControlCode(control, joined, deployment), operatorToken)
+  assert.equal(joined.origin, deployment.server)
+  assert.throws(() => parseControlCode(control, joined), /different meeting server/)
+  assert.throws(() => parseControlCode(control, { ...joined, id: 'another-room' }, deployment), /different meeting\./)
+  for (const other of [deployment.server + ':8443', deployment.server + '.example', 'https://custom.example']) {
+    assert.throws(() => parseControlCode(control, { ...joined, origin: other }, deployment), /different meeting server/)
+  }
+})
+
+test('a host migration carries the default feed forward and preserves custom preferences', () => {
+  const deployment = { server: 'https://new.example', previousServer: origin }
+  const saved = { server: origin, feed: '', flippedPhone: true }
+  const custom = 'https://custom.example'
+  const migrated = { ...saved, server: deployment.server, deploymentServer: deployment.server }
+  assert.deepEqual(migrateServer(saved, deployment), migrated)
+  assert.deepEqual(migrateServer({ ...saved, feed: origin + '/updates/' }, deployment), migrated)
+  assert.deepEqual(migrateServer({ ...saved, feed: custom + '/v1/' }, deployment), { ...migrated, feed: custom + '/v1/' })
+  for (const server of ['', custom, origin + ':8443', deployment.server]) {
+    const user = { ...saved, server }
+    assert.equal(migrateServer(user, deployment), user)
+  }
+  assert.equal(migrateServer(null, deployment), null)
+  assert.equal(migrateServer(saved, {}), saved)
+  const reverted = { ...migrated, server: origin }
+  assert.equal(migrateServer(reverted, deployment), reverted)
 })
 
 test('links and server settings reject insecure remote origins and embedded credentials', () => {

@@ -22,10 +22,14 @@ for (const [area, directory] of Object.entries(files)) {
 
 // Ship editable defaults with this signed release. Never infer an update source from an invitation.
 const deployment = {}
-const { TILTO_MEETING_SERVER: server, TILTO_UPDATE_DIRECTORY: feed } = process.env
+const { TILTO_MEETING_SERVER: server, TILTO_UPDATE_DIRECTORY: feed, TILTO_PREVIOUS_MEETING_SERVER: previous } = process.env
 
 if (server) deployment.server = serverAddress(server)
 if (feed) deployment.feed = serverAddress(feed, true)
+if (previous) {
+  if (!server) throw new Error('Provide the new meeting server when migrating a deployment.')
+  deployment.previousServer = serverAddress(previous)
+}
 
 await writeFile(join(staging, 'receiver', 'deployment.json'), JSON.stringify(deployment, null, 2) + '\n')
 await stat(join(staging, 'receiver', 'index.html'))

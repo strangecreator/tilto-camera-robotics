@@ -1,6 +1,9 @@
 import { el, track, clamp } from './instruments.js'
 import { serverAddress } from '/shared/meeting.js'
 import deployment from './deployment.json' with { type: 'json' }
+import { migrateServer } from './server-settings.js'
+
+export { deployment }
 
 export const defaults = {
   armSide: 'right',
@@ -23,7 +26,8 @@ const store = 'tilto.receiver.v1'
 export const settings = { ...defaults }
 
 try {
-  const saved = JSON.parse(localStorage.getItem(store))
+  const previous = JSON.parse(localStorage.getItem(store))
+  const saved = migrateServer(previous, deployment)
 
   // Previous releases saved empty addresses even if the user had never configured them.
   for (const key of Object.keys(defaults)) {
@@ -32,6 +36,7 @@ try {
     if (key === 'feed' && !saved.feed && !saved.server && !saved.configured) continue
     settings[key] = saved[key]
   }
+  if (saved !== previous) localStorage.setItem(store, JSON.stringify(saved))
 } catch {
   // A fresh profile can always open a pasted meeting URL.
 }
@@ -41,7 +46,7 @@ settings.volume = clamp(settings.volume, 0, 100)
 
 export function save(onError) {
   try {
-    localStorage.setItem(store, JSON.stringify({ ...settings, configured: true }))
+    localStorage.setItem(store, JSON.stringify({ ...settings, configured: true, deploymentServer: deployment.server }))
   } catch {
     onError('Settings are available for this session only.')
   }

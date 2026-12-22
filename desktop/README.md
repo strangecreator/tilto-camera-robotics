@@ -141,6 +141,10 @@ A key change requires distributing a fresh installer.
 
 Set `TILTO_MEETING_SERVER` in the build environment to prefill the editable HTTPS origin.
 The update directory follows that origin under `/updates/`. Set `TILTO_UPDATE_DIRECTORY` for a separate update host or path.
+When moving the same relay to a new name, set `TILTO_PREVIOUS_MEETING_SERVER` to its former HTTPS origin in the signed release.
+This migrates the former default once. Users can change it back. Custom servers and update directories stay as configured.
+While the previous origin is included, the new default accepts control codes from either address for the same meeting.
+The Receiver connects to the address of the joined meeting.
 The same variables work in the desktop GitHub Actions workflow as repository variables.
 The packaging step writes the validated addresses into `receiver/deployment.json` inside the signed archive.
 Saved user settings override the defaults. Clearing the update directory restores the automatic path.

@@ -61,15 +61,16 @@ covers USB checks, pairing events, commands and sensor readings.
 ## Updates
 
 Tilto Board checks for updates on launch and every six hours. Choose **Check for updates** for an immediate check.
-The default feed is `/updates/board/` on the configured server. Change it in **Settings → Update directory**.
+The default feed is `/updates/board/` on the server configured for the current release.
+Installing a signed update picks up its new default automatically. A custom directory saved in **Settings → Update directory**
+takes precedence across releases. Each meeting uses the server in its own arm board code.
 Installation requires an idle board. After **Stop and disconnect**, choose **Update**, review the offered version
 and confirm **Update and restart**.
 
 The signed board ASAR contains the interface and gateway. The USB runtime, arm calibration, native launcher and trust key
 stay in the platform package. To change those components, distribute a fresh matched package.
 
-For a release, set `TILTO_MEETING_SERVER` or the explicit HTTPS directory `TILTO_BOARD_UPDATE_DIRECTORY`.
-The arm board code supplies the relay for a call independently of the release feed.
+For a release, set `TILTO_MEETING_SERVER`. An explicit HTTPS directory in `TILTO_BOARD_UPDATE_DIRECTORY` overrides the derived feed.
 Set `TILTO_SIGNING_KEY` to the private key matching [the bundled public key](../desktop/shell/publisher.pub).
 From `controller/`, bump the version and run `npm run release`. Copy the versioned ASAR from `.private/feed/`
 to the board update directory first, then replace `latest.json` atomically. Keep the receiver feed separate.

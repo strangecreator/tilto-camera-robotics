@@ -3,7 +3,7 @@ import { setupArmView } from './arm-view.js'
 import { el, track } from './instruments.js'
 import { videoOutput } from './stabilizer.js'
 import { subscription } from './subscription.js'
-import { defaults, settings, save, preferences, updateDirectory } from './preferences.js'
+import { defaults, deployment, settings, save, preferences, updateDirectory } from './preferences.js'
 
 import { parseInvite, parseControlCode } from '/shared/meeting.js'
 import { diagnostics as startDiagnostics, downloadDiagnostics } from '/shared/diagnostics.js'
@@ -183,7 +183,7 @@ el('joinForm').onsubmit = (event) => {
   try {
     // Stay bound to the joined meeting even if the user edits Settings during the call.
     const room = meeting || parseInvite(el('link').value, settings.server)
-    operatorToken = code ? parseControlCode(code, room) : null
+    operatorToken = code ? parseControlCode(code, room, deployment) : null
 
     if (!call) return subscribe(room)
     showCodes()

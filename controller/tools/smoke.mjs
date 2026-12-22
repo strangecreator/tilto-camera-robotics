@@ -13,6 +13,7 @@ import { WebSocketServer } from 'ws'
 import { archiveName, signRelease } from '../../desktop/shell/updates.cjs'
 
 const desktop = createRequire(new URL('../../desktop/package.json', import.meta.url))
+const { extractFile } = await import(desktop.resolve('@electron/asar'))
 const { _electron } = desktop('playwright-core')
 const target = process.platform + '-' + process.arch
 const key = () => randomBytes(32).toString('base64url')
@@ -24,6 +25,13 @@ const root = join(fixture, 'controller')
 const shell = join(fixture, 'desktop/shell')
 const { privateKey, publicKey } = generateKeyPairSync('ed25519')
 const payload = await readFile('.private/board.asar')
+const { TILTO_MEETING_SERVER: serverOrigin, TILTO_BOARD_UPDATE_DIRECTORY: directory } = process.env
+if (serverOrigin || directory) {
+  const expected = directory ? new URL(directory) : new URL('/updates/board/', serverOrigin)
+  if (!expected.pathname.endsWith('/')) expected.pathname += '/'
+  const deployment = JSON.parse(extractFile('.private/board.asar', 'deployment.json').toString('utf8'))
+  assert.equal(deployment.feed, expected.href, 'The Board payload should use the configured update directory')
+}
 const next = signRelease('0.2.0', payload, privateKey, 'tilto-board')
 let app,
   downloads = 0
@@ -137,6 +145,8 @@ try {
   const current = await launch()
   await current.waitForFunction(() => document.getElementById('updateStatus').textContent === 'Up to date')
   assert.equal(await current.textContent('#version'), next.version)
+  await current.click('#settings')
+  assert.equal(await current.inputValue('#feed'), feed, 'Keep a custom update directory across releases')
   await app.close()
   app = null
 

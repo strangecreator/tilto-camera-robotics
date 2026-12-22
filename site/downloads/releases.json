@@ -1,6 +1,53 @@
 {
   "receiver": [
     {
+      "version": "0.1.14",
+      "files": [
+        {
+          "name": "Tilto-0.1.14-mac-arm64.zip",
+          "os": "mac",
+          "arch": "arm64",
+          "bytes": 134435181,
+          "sha256": "e20f60171b5bd27ce004b2dd4fe9df35c907f59b9ed9d339d4121927e1083b90"
+        },
+        {
+          "name": "Tilto-0.1.14-win-arm64.zip",
+          "os": "win",
+          "arch": "arm64",
+          "bytes": 175900330,
+          "sha256": "1c7f58bd2872e607f0aa2e9a6dc026769e77deba659e0d0067870ee9597e9667"
+        },
+        {
+          "name": "Tilto-0.1.14-linux-arm64.tar.gz",
+          "os": "linux",
+          "arch": "arm64",
+          "bytes": 139579672,
+          "sha256": "4d9daa4e526aaa94f85eaef5809bb8929864935b13c3bc192a073254592ffe09"
+        },
+        {
+          "name": "Tilto-0.1.14-mac-x64.zip",
+          "os": "mac",
+          "arch": "x64",
+          "bytes": 143126782,
+          "sha256": "ea3982749713b077a5af6e1bd0665a53651c36c8afb275ec6642f7205aa89d7b"
+        },
+        {
+          "name": "Tilto-0.1.14-win-x64.zip",
+          "os": "win",
+          "arch": "x64",
+          "bytes": 179773688,
+          "sha256": "1022c700bcece766d66eadb24ba5ba0c96df317016bfe4ce7e72dbde70da3580"
+        },
+        {
+          "name": "Tilto-0.1.14-linux-x64.tar.gz",
+          "os": "linux",
+          "arch": "x64",
+          "bytes": 139688289,
+          "sha256": "2dd689f9fdbc03b77a4f435eaf0767b02ff085dc40b246d064d77ecd7dbf59fb"
+        }
+      ]
+    },
+    {
       "version": "0.1.13",
       "files": [
         {
@@ -352,6 +399,46 @@
     }
   ],
   "board": [
+    {
+      "version": "0.1.10",
+      "files": [
+        {
+          "name": "Tilto-Board-0.1.10-Setup.exe",
+          "os": "win",
+          "arch": "universal",
+          "bytes": 281511248,
+          "sha256": "c148486d36e8317ab9ac299f1ad659b77a6b615fc147dd2c84c552753113f7ab"
+        },
+        {
+          "name": "Tilto-Board-0.1.10-mac-arm64.app.zip",
+          "os": "mac",
+          "arch": "arm64",
+          "bytes": 141148117,
+          "sha256": "f33c7059bdfe3c402710f08e85ef203beaa0237bb57e3c44cc68c1f84c5d046a"
+        },
+        {
+          "name": "Tilto-Board-0.1.10-linux-arm64.tar.gz",
+          "os": "linux",
+          "arch": "arm64",
+          "bytes": 148541495,
+          "sha256": "21f55a0ddee00883212856ac4447c18cbe2f9c7f074f8e4d601b9830676eb199"
+        },
+        {
+          "name": "Tilto-Board-0.1.10-mac-x64.app.zip",
+          "os": "mac",
+          "arch": "x64",
+          "bytes": 149992465,
+          "sha256": "72e0b7ec49ba2df1179af9178aa8a74c0592ae5a80f6553b82e93451e8f4d740"
+        },
+        {
+          "name": "Tilto-Board-0.1.10-linux-x64.tar.gz",
+          "os": "linux",
+          "arch": "x64",
+          "bytes": 152151196,
+          "sha256": "c37f08a2f164ad90c38a00cf6b6ca35a81e885553886abebb6256875756531c9"
+        }
+      ]
+    },
     {
       "version": "0.1.9",
       "files": [

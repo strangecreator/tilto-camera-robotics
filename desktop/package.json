@@ -1,7 +1,7 @@
 {
   "name": "tilto-receiver",
   "type": "module",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "private": true,
   "description": "Control the Tilto camera arm and stabilize live meetings.",
   "author": "Tilto Camera Robotics",

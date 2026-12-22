@@ -62,13 +62,18 @@ function encodeOrigin(origin) {
   return btoa(serverAddress(origin)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
 }
 
-export function parseControlCode(raw, room) {
+export function parseControlCode(raw, room, deployment = {}) {
   const match = /^tilto-control1\.([\w-]+)\.([\w-]{12})\.([\w-]{43})$/.exec(raw.trim())
   if (!match) throw new Error('Paste the control code from the board app.')
 
   // Compare the canonical server before opening a socket or sending any credentials.
   const [, server, id, token] = match
-  if (server !== encodeOrigin(room.origin)) throw new Error('The control code belongs to a different meeting server.')
+  // An older phone page can issue a code for the previous address of this same relay.
+  // The socket always uses the joined meeting's origin, never an address taken from the code.
+  const previous = room.origin === deployment.server && deployment.previousServer
+  if (server !== encodeOrigin(room.origin) && !(previous && server === encodeOrigin(previous))) {
+    throw new Error('The control code belongs to a different meeting server.')
+  }
   if (id !== room.id) throw new Error('The control code belongs to a different meeting.')
 
   return token

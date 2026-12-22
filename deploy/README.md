@@ -31,7 +31,8 @@ ssh "$REMOTE"
 On the server set `IP` to the public IPv4 address. For a registered hostname, point the DNS A record to that address
 and set `HOST` to the name. For an IP deployment leave `HOST` empty.
 Review the [Let's Encrypt subscriber agreement](https://letsencrypt.org/repository/) before accepting it.
-The installer uses a dedicated nginx virtual host, the certificate name `tilto` and an isolated Certbot environment.
+The installer uses an isolated Certbot environment. The IP and DNS name have separate nginx sites and certificates
+called `tilto` and `tilto-name` respectively. Installing the name leaves the IP site running for existing clients.
 Run these commands in the directory containing the uploaded archive.
 
 ```sh
@@ -42,7 +43,7 @@ tar -xzf tilto-linux.tar.gz -C "$work"
 sudo env TILTO_HOST="${HOST:-$IP}" TILTO_AGREE_TOS=yes bash "$work/https.sh"
 sudo env TILTO_PUBLIC_IP="$IP" bash "$work/install.sh"
 curl -fsS "https://${HOST:-$IP}/healthz"
-sudo systemctl is-active nginx tilto tilto-acme.timer
+sudo systemctl is-active nginx tilto "tilto-acme${HOST:+-name}.timer"
 ```
 
 The relay service runs under a dynamic user. Its first installation generates a random meeting creator key
@@ -56,12 +57,12 @@ For a new installation, check that an anonymous meeting creation request returns
 
 ```sh
 curl -sS -o /dev/null -w '%{http_code}\n' -X POST "https://${HOST:-$IP}/meetings/v1" -d '{}'
-sudo systemctl list-timers tilto-acme.timer
-sudo /opt/tilto-certbot/bin/certbot renew --cert-name tilto --dry-run
+sudo systemctl list-timers 'tilto-acme*.timer'
+sudo /opt/tilto-certbot/bin/certbot renew --cert-name "tilto${HOST:+-name}" --dry-run
 ```
 
 The timer checks twice daily and reloads nginx after certificate renewal. Keep TCP 80 available.
-Monitor the certificate expiry and `journalctl -u tilto-acme.service`. The automatic IP certificate uses a short lifetime.
+Monitor the certificate expiry and `journalctl -u 'tilto-acme*.service'`. The IP certificate uses a short lifetime.
 
 ## Updates and recovery
 
@@ -71,9 +72,13 @@ The installer preserves the environment and update feed. It switches `/opt/tilto
 If readiness fails, it restores the previous link when available. Inspect `journalctl -u tilto.service` and review any service configuration changes.
 To manually roll back, point `/opt/tilto/current` to the selected prior release in `/opt/tilto/releases/` and restart `tilto.service`.
 
-To migrate from an IP to a domain, set the DNS A record, repeat the HTTPS step with the new `HOST`,
-verify the certificate for that name and generate a new setup link. Keep `TILTO_PUBLIC_IP` set to the media server address.
-Change the receiver's saved meeting server and update directory if needed. The meeting server must match the phone website. New board codes include that address.
+To migrate from an IP to a domain, set the DNS A record and repeat just the HTTPS step with the new `HOST`.
+Verify both addresses with `/healthz` and both update feeds. Generate a new private setup link for the phone.
+Keep `TILTO_PUBLIC_IP` set to the numeric media server address. The two sites proxy to the same relay without redirecting HTTPS.
+
+Build both apps with `TILTO_MEETING_SERVER="https://$HOST"`. For Receiver also set `TILTO_PREVIOUS_MEETING_SERVER="https://$IP"`
+while supporting upgrades from the previous address. This allows older phone pages to keep issuing codes for the same relay.
+Board connects to the server supplied by the phone. Either address delivers the same signed updates.
 
 To rotate the creator key, replace the value in `/etc/tilto/relay.env` with a fresh random secret and restart `tilto.service`.
 Other relay options are documented in the [server guide](../server/README.md).
