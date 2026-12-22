@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1918" />
+    <meta
+      name="description"
+      content="Try Tilto Receiver in a simulated room. Move a six-axis camera arm with your mouse, keyboard or touchscreen."
+    />
+    <title>Receiver demo · TILTO Camera Robotics</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/shared/brand/tilto-32.png" />
+    <link rel="stylesheet" href="demo.css" />
+    <script type="module" src="demo.js"></script>
+  </head>
+  <body>
+    <main id="stage" aria-label="Simulated phone camera">
+      <canvas id="room" aria-label="Drag to aim the camera. Scroll to zoom."></canvas>
+      <div id="hud" hidden>
+        <div class="top">
+          <span class="tag">Simulation</span>
+          <span id="magnification"></span>
+        </div>
+        <div id="limit" role="status"></div>
+        <div class="cross"></div>
+        <div id="heightScale" class="vertical"><b></b></div>
+        <div id="pitchScale" class="vertical"><b></b></div>
+        <div class="bearing">
+          <div id="ruler" aria-hidden="true"></div>
+          <div class="angles">
+            <span>Pan <b id="pan"></b></span>
+            <span>Tilt <b id="tilt"></b></span>
+            <span>Roll <b id="roll"></b></span>
+          </div>
+        </div>
+      </div>
+      <div id="loading" role="status">
+        <img src="/shared/brand/tilto-symbol.png?v=crystal" width="104" height="104" alt="" />
+        <p id="status"></p>
+        <button id="retry" hidden>Try again</button>
+        <noscript>Enable JavaScript to try the camera controls.</noscript>
+      </div>
+    </main>
+    <aside aria-label="Receiver controls">
+      <header>
+        <a href="/" title="Back to TILTO" aria-label="Back to TILTO">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+          <img src="/shared/brand/tilto-symbol.png?v=crystal" alt="" width="34" height="34" />
+        </a>
+        <h1>Tilto Receiver</h1>
+        <a class="download" href="/downloads/#receiver" aria-label="Download Tilto Receiver">
+          Download
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg>
+        </a>
+      </header>
+      <section id="arm">
+        <div class="row">
+          <h2>3D view</h2>
+          <button
+            id="visibility"
+            aria-expanded="true"
+            aria-controls="assembly"
+            aria-label="Hide 3D view"
+            title="Hide 3D view"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+              <path class="slash" d="M3 3l18 18" />
+            </svg>
+          </button>
+        </div>
+        <div id="assembly">
+          <div class="orbit">
+            <canvas id="grid" aria-hidden="true"></canvas>
+            <canvas
+              id="armModel"
+              title="Drag to rotate. Double-click to reset."
+              aria-label="Arm and phone. Drag to rotate."
+            ></canvas>
+            <button id="recenter" aria-label="Reset model view" title="Reset model view">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </button>
+          </div>
+          <div id="readings">
+            <span>ΔX <b id="x"></b></span>
+            <span>ΔY <b id="y"></b></span>
+            <span>ΔZ <b id="z"></b> mm</span>
+            <span>GAP <b id="gap"></b> mm</span>
+          </div>
+        </div>
+      </section>
+      <section id="motion">
+        <div class="row">
+          <h2>Motion</h2>
+          <button id="home" title="Return to start (R)" aria-keyshortcuts="R">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9a7 7 0 1 1 1.6 5.6M3 3v6h6" /></svg>
+            Return to start
+          </button>
+        </div>
+        <div class="row">
+          <label for="autoRoll" id="rollLabel">Auto roll correction</label>
+          <button id="autoRoll" role="switch" aria-checked="true" aria-labelledby="rollLabel">On</button>
+        </div>
+        <div class="row">
+          <label for="speed">Speed</label>
+          <input type="range" min="0.1" max="1" step="0.1" value="1" id="speed" />
+          <output for="speed" id="rate">1.0×</output>
+        </div>
+        <div id="keys"></div>
+        <p class="hint">Drag to aim. Hold a key or button to move.</p>
+      </section>
+    </aside>
+  </body>
+</html>

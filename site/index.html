@@ -2,42 +2,269 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#0c1918" />
-    <title>TILTO · Camera Robotics</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#041b1d" />
+    <title>TILTO Camera Robotics · Remote camera arm</title>
+    <meta
+      name="description"
+      content="Steer a smartphone camera from the other end of a video call. Explore TILTO’s six-axis arm in 3D and try the controls in your browser."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="TILTO Camera Robotics · Lean in from anywhere." />
+    <meta
+      property="og:description"
+      content="A six-axis camera arm you can steer from the other end of a video call."
+    />
+    <meta property="og:image" content="https://tiltocamerarobotics.com/product/studio.jpg" />
+    <meta property="og:image:alt" content="A pearl white TILTO arm holding a phone in landscape orientation." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="canonical" href="https://tiltocamerarobotics.com/" />
     <link rel="icon" type="image/png" sizes="16x16" href="/shared/brand/tilto-16.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/shared/brand/tilto-32.png" />
     <link rel="apple-touch-icon" href="/shared/brand/tilto-symbol.png?v=crystal" />
     <link rel="manifest" href="/meetings/manifest.json?v=crystal" />
-    <link rel="stylesheet" href="/site.css?v=downloads" />
+    <link rel="preload" as="font" href="/product/dm-sans.woff2" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/product/home.css" />
+    <script type="module" src="/product/home.js"></script>
   </head>
-  <body class="home">
-    <header>
-      <a class="wordmark" href="/">
-        <img src="/shared/brand/tilto-horizontal.svg?v=crystal" width="156" height="52" alt="TILTO Camera Robotics" />
-      </a>
-      <nav aria-label="Main">
-        <a href="/downloads/">Downloads</a>
-        <a class="quiet" href="/meetings/">Meetings <span aria-hidden="true">↗</span></a>
-      </nav>
-    </header>
+  <body>
+    <svg class="icons" aria-hidden="true" width="0" height="0">
+      <defs>
+        <symbol id="out" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13" /></symbol>
+        <symbol id="arrow" viewBox="0 0 24 24"><path d="M3 12h18m-8-8 8 8-8 8" /></symbol>
+        <symbol id="cube" viewBox="0 0 24 24">
+          <path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10" />
+        </symbol>
+        <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" /></symbol>
+        <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></symbol>
+        <symbol id="menu" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" /></symbol>
+        <symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1.5 7" /></symbol>
+      </defs>
+    </svg>
+    <a class="skip" href="#main">Skip to product</a>
+    <div class="hero" id="overview">
+      <header class="frame">
+        <a class="brand" href="/" aria-label="TILTO Camera Robotics home">
+          <img
+            src="/shared/brand/tilto-horizontal.svg?v=crystal"
+            width="180"
+            height="60"
+            alt="TILTO Camera Robotics"
+          />
+        </a>
+        <button id="nav-toggle" aria-controls="links" aria-expanded="false" aria-label="Menu" hidden>
+          <svg aria-hidden="true"><use href="#menu" /></svg>
+        </button>
+        <nav id="links" aria-label="Main">
+          <a href="#overview" aria-current="page">Overview</a>
+          <a href="#design">Design</a>
+          <a href="/demo/">Try Receiver</a>
+          <a href="/downloads/">Downloads</a>
+        </nav>
+        <a class="meet" href="/meetings/"
+          >Open meetings <svg aria-hidden="true"><use href="#out" /></svg
+        ></a>
+      </header>
+      <section id="main" class="frame showcase" aria-labelledby="headline">
+        <div class="intro">
+          <p class="eyebrow">Six-axis camera arm</p>
+          <h1 id="headline">Lean in from<br /><span>anywhere.</span></h1>
+          <p class="lead">
+            Steer a phone camera from the other end of a video call. Move closer or look around while your host
+            keeps both hands free.
+          </p>
+          <div class="actions">
+            <button id="explore" class="primary" aria-haspopup="dialog" hidden>
+              <svg aria-hidden="true"><use href="#cube" /></svg>Explore in 3D
+            </button>
+            <a id="watch" href="/product/tilto.mp4">
+              <span class="circle"
+                ><svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="currentColor" stroke="none" d="M7 4.8v14.4L19.6 12z" /></svg
+              ></span>
+              Watch film
+            </a>
+          </div>
+        </div>
+        <div class="stage">
+          <div class="art">
+            <button
+              type="button"
+              class="view-product"
+              aria-label="Rotate the camera arm in 3D"
+              tabindex="-1"
+              hidden
+            ></button>
+            <img
+              id="product"
+              src="/product/pearl.webp"
+              alt="TILTO camera arm in Pearl White holding a smartphone"
+              width="1440"
+              height="1440"
+              fetchpriority="high"
+            />
+            <div class="dial" aria-hidden="true"></div>
+          </div>
+          <div id="palette-slot">
+            <div class="palette" role="group" aria-label="Preview a finish" hidden>
+              <button data-color="pearl" aria-label="Pearl White" aria-pressed="true" title="Pearl White"></button>
+              <button data-color="sage" aria-label="Jade Green" aria-pressed="false" title="Jade Green"></button>
+              <button data-color="clay" aria-label="Terracotta" aria-pressed="false" title="Terracotta"></button>
+              <button data-color="graphite" aria-label="Graphite" aria-pressed="false" title="Graphite"></button>
+              <span aria-live="polite">Pearl White</span>
+            </div>
+          </div>
+        </div>
+        <a class="scroll" href="#design"
+          ><svg aria-hidden="true"><use href="#arrow" /></svg>Explore the design</a
+        >
+      </section>
+    </div>
     <main>
-      <div class="intro">
-        <small><i></i> REMOTE CAMERA</small>
-        <h1>See the room.<br /><em>Move the camera.</em></h1>
-        <p>
-          Start a meeting on your phone. Use Tilto Receiver on your computer to move the arm and steady the video.
-        </p>
-        <a class="primary" href="/meetings/">Open meetings <span>→</span></a>
-      </div>
-      <div class="product">
-        <img src="/arm.svg" alt="Side view of the TILTO arm supporting a phone" />
-      </div>
+      <section id="design" aria-labelledby="design-title">
+        <div class="frame">
+          <p class="eyebrow">Design</p>
+          <h2 id="design-title">A closer look.</h2>
+          <div class="details">
+            <figure>
+              <a href="/product/mount.webp" aria-label="Enlarge the phone mount">
+                <img
+                  src="/product/mount.webp"
+                  width="1024"
+                  height="1024"
+                  alt="The phone clamp and rotating head in Pearl White"
+                  loading="lazy"
+                />
+                <svg aria-hidden="true"><use href="#plus" /></svg>
+              </a>
+              <figcaption>
+                <h3>Phone mount</h3>
+                <p>The head turns independently, so you can follow a conversation while the arm stays put.</p>
+              </figcaption>
+            </figure>
+            <figure>
+              <a href="/product/joint.webp" aria-label="Enlarge the arm joints">
+                <img
+                  src="/product/joint.webp"
+                  width="1024"
+                  height="1024"
+                  alt="Elbow and wrist joints in Jade Green"
+                  loading="lazy"
+                />
+                <svg aria-hidden="true"><use href="#plus" /></svg>
+              </a>
+              <figcaption>
+                <h3>Articulated arm</h3>
+                <p>The shoulder and elbow lift the lens for a conversation or lower it for a close-up.</p>
+              </figcaption>
+            </figure>
+            <figure>
+              <a href="/product/base.webp" aria-label="Enlarge the rotating base">
+                <img
+                  src="/product/base.webp"
+                  width="1024"
+                  height="1024"
+                  alt="Rotating base in Graphite"
+                  loading="lazy"
+                />
+                <svg aria-hidden="true"><use href="#plus" /></svg>
+              </a>
+              <figcaption>
+                <h3>Rotating base</h3>
+                <p>Swing the arm to the side for a clear view past objects on the desk.</p>
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+      <section class="motion frame" aria-labelledby="motion-title">
+        <div class="sequence">
+          <img
+            src="/product/upright.webp"
+            width="972"
+            height="972"
+            loading="lazy"
+            alt="TILTO holding a phone upright"
+          />
+          <div class="poses" role="group" aria-label="Preview a camera position" hidden>
+            <button data-pose="upright" aria-pressed="true">Upright</button>
+            <button data-pose="reach" aria-pressed="false">Reach</button>
+            <button data-pose="overhead" aria-pressed="false">Overhead</button>
+          </div>
+        </div>
+        <div class="controls">
+          <p class="eyebrow">Tilto Receiver</p>
+          <h2 id="motion-title">Take the controls.</h2>
+          <p class="lead">
+            Try the arm in a virtual room. Tilt down to find the chessboard, then move in for a closer look.
+          </p>
+          <a class="preview" href="/demo/" aria-label="Open the interactive Receiver demo">
+            <img
+              src="/product/receiver.webp"
+              alt="The view of a library and the arm controls in Tilto Receiver"
+              width="1280"
+              height="720"
+              loading="lazy"
+            />
+          </a>
+          <a class="primary" href="/demo/"
+            >Try Receiver <svg aria-hidden="true"><use href="#arrow" /></svg
+          ></a>
+        </div>
+      </section>
     </main>
-    <footer>
-      <div><small>01 &nbsp; PHONE</small>Share camera and microphone</div>
-      <div><small>02 &nbsp; COMPUTER</small>Enter the meeting code</div>
-      <div><small>03 &nbsp; ARM</small>Pair to enable motion controls</div>
+    <footer class="frame">
+      <a href="#overview">© TILTO Camera Robotics</a>
+      <nav aria-label="Footer">
+        <a href="/meetings/">Meetings</a><a href="/demo/">Try Receiver</a><a href="/downloads/">Downloads</a>
+      </nav>
     </footer>
+    <dialog id="media" aria-label="TILTO film">
+      <form method="dialog">
+        <button class="dismiss" aria-label="Close">
+          <svg aria-hidden="true"><use href="#close" /></svg>
+        </button>
+      </form>
+      <video
+        controls
+        playsinline
+        preload="none"
+        aria-label="TILTO springs onto the letter I in its name and turns to take a photo."
+      >
+        <source src="/product/tilto.mp4" type="video/mp4" />
+        <track kind="captions" label="English" src="/product/film.vtt" srclang="en" />
+      </video>
+      <img alt="" hidden />
+    </dialog>
+    <dialog id="viewer" aria-label="Explore TILTO in 3D">
+      <form method="dialog">
+        <button class="dismiss" aria-label="Close 3D view">
+          <svg aria-hidden="true"><use href="#close" /></svg>
+        </button>
+      </form>
+      <div class="orbit">
+        <canvas
+          aria-label="3D camera arm. Use the arrow keys to rotate and plus or minus to zoom."
+          tabindex="0"
+        ></canvas>
+        <img alt="TILTO camera arm" hidden />
+        <span role="status">Loading 3D model…</span>
+      </div>
+      <div class="viewer-toolbar">
+        <span class="hint">Drag to rotate</span>
+        <div id="model-colors"></div>
+        <div class="tools">
+          <button aria-label="Zoom out" data-tool="out">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg>
+          </button>
+          <button aria-label="Zoom in" data-tool="in">
+            <svg aria-hidden="true"><use href="#plus" /></svg>
+          </button>
+          <button aria-label="Reset view" data-tool="reset">
+            <svg aria-hidden="true"><use href="#reset" /></svg>
+          </button>
+        </div>
+      </div>
+    </dialog>
   </body>
 </html>

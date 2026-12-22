@@ -1,0 +1,3 @@
+# The browser bundles are generated from the solver and the locked desktop dependencies.
+site/product/three.js -diff linguist-generated=true
+site/demo/kinematics.js -diff linguist-generated=true
