@@ -310,6 +310,42 @@ async function checkSparseVideo(page) {
   assert.match(await page.locator('#videoHint').textContent(), /phone.*preview/)
 }
 
+async function checkTorquePermission(page) {
+  const start = await page.evaluate(() => {
+    const socket = window.controlSocket
+    const deliver = socket.onmessage
+    socket.onmessage = event => {
+      const state = JSON.parse(event.data)
+      if (state.type !== 'state') return deliver(event)
+      if (!state.simulated) throw Error('Expected simulated torque feedback')
+      state.canRelease = false
+      deliver({ data: JSON.stringify(state) })
+    }
+    window.restorePermission = () => { socket.onmessage = deliver }
+    return window.sent.length
+  })
+
+  await page.waitForSelector('#releaseLock:visible')
+  assert(await page.locator('#torque').isDisabled())
+  assert(await page.locator('#stop').isEnabled())
+  await page.locator('#releaseLock').click()
+  assert.match(await page.locator('#releaseHelp p').innerText(), /Allow remote torque release/)
+  await page.evaluate(() => window.restorePermission())
+  await page.waitForSelector('#releaseHelp', { state: 'hidden' })
+  assert(await page.locator('#torque').isEnabled())
+
+  await page.locator('#torque').click()
+  await page.locator('#back').click()
+  assert.equal(await page.evaluate(n => window.sent.slice(n).some(i => i.action === 'release'), start), false)
+  await page.waitForSelector('#enable:visible')
+  await page.locator('#torque').click()
+  await page.locator('#yes').click()
+  await page.waitForSelector('#torque[aria-checked=false]')
+  await page.locator('#torque').click()
+  await page.waitForSelector('#returnHome:enabled')
+  console.log('PASS locked torque explanation, delegated release, cancellation and reacquisition')
+}
+
 async function checkOrbit(page) {
   const canvas = page.locator('#armCanvas')
   await canvas.scrollIntoViewIfNeeded()
@@ -419,7 +455,7 @@ async function checkHorizonSwitch(page, home) {
   await page.waitForFunction(old => document.querySelector('#location').textContent === old, home)
 }
 
-async function checkFlippedLook(page) {
+async function checkLook(page, flipped) {
   // Simulate pointer capture without taking over the desktop pointer.
   await page.evaluate(() => {
     const stage = document.querySelector('#stage')
@@ -441,10 +477,10 @@ async function checkFlippedLook(page) {
 
     await page.waitForFunction(({ count }) => window.sent.slice(count).some(input => input.look && input.dy), start)
     const input = await page.evaluate(n => window.sent.slice(n).find(input => input.look && input.dy), start.count)
-    assert.equal(Math.sign(input.dy), -Math.sign(dy))
+    assert.equal(Math.sign(input.dy), flipped ? -Math.sign(dy) : Math.sign(dy))
 
     // Measure against the mounted lens's up vector, independently of the Board's tilt convention.
-    const before = armPose(start.joints, true)
+    const before = armPose(start.joints, flipped)
     await page.waitForFunction(({ count }) => window.sent.length >= count + 10, start)
     const result = await page.evaluate(() => ({
       joints: window.armFrame.joints,
@@ -452,10 +488,10 @@ async function checkFlippedLook(page) {
       display: document.querySelector('#tilt').textContent,
       scale: document.querySelector('#pitchScale').lastElementChild.textContent
     }))
-    const after = armPose(result.joints, true)
+    const after = armPose(result.joints, flipped)
     const rise = after.forward.reduce((sum, f, i) => sum + (f - before.forward[i]) * before.up[i], 0)
-    assert.ok(-Math.sign(dy) * rise > Math.sin(Math.PI / 180), 'The flipped lens must aim in the direction of the mouse')
-    const expected = (-result.tilt).toFixed(1).replace('-', '−') + '°'
+    assert.ok(-Math.sign(dy) * rise > Math.sin(Math.PI / 180), 'The lens must aim in the direction of the mouse')
+    const expected = (flipped ? -result.tilt : result.tilt).toFixed(1).replace('-', '−') + '°'
     assert.equal(result.display, expected)
     assert.equal(result.scale, expected + ' ▸')
   }
@@ -468,12 +504,99 @@ async function checkFlippedLook(page) {
   await page.waitForFunction(() => !window.armFrame.active)
   await page.locator('#enable').click()
   await page.waitForSelector('#returnHome:enabled')
-  console.log('PASS flipped Look aims up and down and releases control on pointer unlock')
+  console.log('PASS Look aims up and down and stops on pointer unlock, flipped:', flipped)
+}
+
+async function checkMotionBanks(page, flipped) {
+  const button = name => page.getByRole('button', { name, exact: true })
+  const atHome = () => page.waitForFunction(() => window.armFrame.active && !window.armFrame.moving &&
+    window.armFrame.joints.every((v, i) => Math.abs(v - [0, -21, -39, 60, 0, 0][i]) < 1e-6))
+  const range = (input, value) => input.evaluate((el, v) => {
+    el.value = v
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+  }, value)
+  assert.equal(await page.locator('#flippedPhone').isChecked(), flipped)
+  assert(await page.evaluate(() => window.armFrame.simulated))
+  await page.locator('#returnHome').click()
+  await atHome()
+  await checkLook(page, flipped)
+  await page.keyboard.press('KeyR')
+  await atHome()
+
+  const horizon = page.locator('#levelHorizon')
+  assert(await horizon.isChecked())
+  for (const dir of ['←', '→']) assert(await button('Roll ' + dir).isDisabled())
+  await horizon.click()
+  const start = await page.evaluate(() => window.sent.length)
+  for (const [label, normal, reverse] of [
+    ['Travel S', 'KeyS', 'KeyW'], ['Travel W', 'KeyW', 'KeyS'],
+    ['Slide A', 'KeyA', 'KeyD'], ['Slide D', 'KeyD', 'KeyA'],
+    ['Lift ⇧S', 'ShiftLeft KeyS'], ['Lift ⇧W', 'ShiftLeft KeyW'],
+    ['Roll ←', 'ArrowLeft', 'ArrowRight'], ['Roll →', 'ArrowRight', 'ArrowLeft'],
+    ['Pan ←', 'PanLeft'], ['Pan →', 'PanRight'],
+    ['Tilt ↓', 'TiltDown', 'TiltUp'], ['Tilt ↑', 'TiltUp', 'TiltDown']
+  ]) {
+    const expected = flipped && reverse ? reverse : normal
+    const offset = await page.evaluate(() => window.sent.length)
+    await button(label).click()
+    const packet = await page.evaluate(n => window.sent.slice(n).find(p => p.keys.length), offset)
+    assert.deepEqual(packet.keys, expected.split(' '), label)
+    assert.equal(packet.flippedPhone, flipped)
+    if (/^(Key|Arrow|Shift)/.test(normal)) {
+      const count = await page.evaluate(() => window.sent.length)
+      const chord = normal.split(' ')
+      for (const key of chord) await page.keyboard.down(key)
+      for (const key of chord.reverse()) await page.keyboard.up(key)
+      assert(await page.evaluate(([n, keys]) => window.sent.slice(n).some(p => p.keys.join(' ') === keys), [count, expected]), label)
+    }
+  }
+  await button('Hold').click()
+  assert(await page.evaluate(n => window.sent.slice(n).some(p => p.action === 'hold'), start))
+  await horizon.click()
+  await page.locator('#returnHome').click()
+  await atHome()
+
+  await range(page.locator('#speed'), 0.1)
+  await page.waitForFunction(() => window.sent.at(-1).speed === 0.1)
+  await range(page.locator('#speed'), 1)
+  await page.waitForFunction(() => window.sent.at(-1).speed === 1)
+  await page.locator('#motors summary').click()
+  const sliders = page.locator('#joints input')
+  for (const [axis, angle] of [2, -23, -37, 58, 2, -2].entries()) {
+    await range(sliders.nth(axis), angle)
+    await page.waitForFunction(([i, target]) => Math.abs(window.armFrame.joints[i] - target) < 1e-6, [axis, angle])
+  }
+  await page.locator('#motors summary').click()
+  await page.keyboard.press('KeyR')
+  await atHome()
+
+  const zoom = factor => page.waitForFunction(v => document.querySelector('#resolution').textContent.endsWith(v + '×'), factor)
+  await button('Zoom +').click()
+  await zoom('1.12')
+  await button('Zoom −').click()
+  await zoom('1.00')
+  await page.keyboard.press('Equal')
+  await zoom('1.08')
+  await page.keyboard.press('Minus')
+  await zoom('1.00')
+  await page.locator('#stage').hover()
+  await page.mouse.wheel(0, -100)
+  await zoom('1.22')
+  await page.mouse.wheel(0, 100)
+  await zoom('1.00')
+  await page.keyboard.press('Escape')
+  await page.waitForFunction(() => !window.armFrame.active && window.armFrame.engaged === 6)
+  await page.locator('#enable').click()
+  await page.waitForSelector('#returnHome:enabled')
+  console.log('PASS motion buttons, keyboard, speed, joints, zoom, Hold, Return, Esc and Acquire, flipped:', flipped)
 }
 
 async function checkFlippedPhone(page, home) {
   const flip = page.getByRole('switch', { name: 'Flipped phone' })
+  await checkMotionBanks(page, false)
   await flip.click()
+  await checkTorquePermission(page)
+  await checkMotionBanks(page, true)
   const start = await page.evaluate(() => window.sent.length)
   await page.keyboard.down('KeyA')
   await page.waitForFunction(() => window.armFrame.delta[0] > 2)
@@ -502,7 +625,6 @@ async function checkFlippedPhone(page, home) {
   await page.mouse.move(startX + 8, startY + 6)
   await page.mouse.up()
   await page.waitForFunction(n => window.sent.slice(n).some(input => input.dx > 0 && input.dy < 0), end)
-  await checkFlippedLook(page)
   await flip.click()
   await page.locator('#returnHome').click()
   await page.waitForFunction(old => document.querySelector('#location').textContent === old, home)
@@ -660,6 +782,7 @@ async function exercise(page, invite, phone, server, control) {
   await page.locator('#torque').click()
   await page.waitForFunction(() => document.querySelector('#torque').getAttribute('aria-checked') === 'true')
 
+  await checkTorquePermission(page)
   await checkOrbit(page)
   await checkControlGaps(page)
   await checkArmPosition(page, false)

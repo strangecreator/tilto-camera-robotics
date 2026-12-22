@@ -87,10 +87,16 @@ The [diagnostic guide](docs/diagnostics.md) explains how to compare the phone, r
 | Look | Capture the pointer for continuous mouse aiming. Esc releases it and stops motion |
 | Left / right arrow | Roll |
 | Wheel or zoom buttons | Change the local view |
-| Return to start / R | Move to the calibrated meeting pose using the nearest equivalent J6 angle |
+| Return to start / R | Move to the calibrated meeting pose using the nearest equivalent J6 angle. The Board checks alternate routes when the direct path is blocked. |
 | Joint travel | Expand the six joint readouts and controls |
 | Stop | Halt movement while preserving the hold |
-| Torque | Request holding torque or release it when enabled by the local gateway |
+| Torque | Request holding torque or confirm release after someone supports the arm and phone |
+
+Tilto Board starts with **Allow remote torque release** checked. The local operator can clear it before connecting.
+If release is locked, expand **Remote torque release is locked** in Receiver for pairing instructions.
+
+Set **Flipped phone** to match the active lens. At the start pose, leave it off for a camera facing away from the base
+or turn it on for a camera facing the base. The green cone in **3D view** shows the expected direction.
 
 The receiver uses smooth, best-effort movement at 0.1× to 1.0× speed. Drag or use a movement key to interrupt a return.
 Use **Stop** or **Esc** to halt and hold.

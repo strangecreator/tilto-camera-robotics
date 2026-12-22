@@ -27,6 +27,20 @@ test('Look up issues the same tilt direction as the up button on either mount', 
   }
 })
 
+test('Flipped phone shows the observed upward view at high positive J5 without turning the wrist again', () => {
+  // Measured pose C. The same six motor readings feed both camera orientations.
+  const joints = Object.freeze([-45.966796875, -94.826283724, 33.957139832, 83.76733431, 84.375, -319.130859375])
+  const normal = armPose(joints)
+  const flipped = armPose(joints, true)
+  const elevation = pose => Math.asin(pose.forward[2]) * 180 / Math.PI
+
+  assert.equal(elevation(flipped).toFixed(1), '63.8')
+  assert.equal(elevation(normal).toFixed(1), '-63.8')
+  assert.deepEqual(flipped.mats, normal.mats)
+  assert.deepEqual(flipped.phone, normal.phone)
+  assert.equal(flipped.gap, normal.gap)
+})
+
 test('Camera instruments follow the lens while joint telemetry stays in the Board frame', () => {
   const origin = armPose(home)
   const flippedOrigin = armPose(home, true)

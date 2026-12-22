@@ -71,6 +71,18 @@ test('the station only accepts a direct loopback origin and the expected Variant
   assert.equal(profile.count(profile.angle(20110, 5), 5), 20110)
 })
 
+test('J5 increases from the upright reference in both feedback and commands, independently of J6', () => {
+  const arm = readProfile(html.replace('2048,2048]', '2044,1511]'))
+  assert.equal(arm.angle(2044, 4), 0)
+  assert.equal(arm.angle(3004, 4), 84.375)
+  assert.equal(arm.angle(3005, 4), 84.462890625)
+  assert.equal(arm.angle(5142, 5), -319.130859375)
+  assert.equal(arm.count(0, 4), 2044)
+  assert.equal(arm.count(45, 4), 2556)
+  assert.equal(arm.count(-45, 4), 1532)
+  for (const n of [1020, 2044, 3005, 3058, 3068]) assert.equal(arm.count(arm.angle(n, 4), 4), n)
+})
+
 test('coordinated motion starts at the measured frame and the gateway preserves all six holds on loss', () => {
   const { device, session, writes, input } = station()
   input(20, { keys: ['KeyW'] })
@@ -99,16 +111,17 @@ test('coordinated motion starts at the measured frame and the gateway preserves 
   assert.ok(!writes.some((w) => w.op === 'release'))
 })
 
+function pose(counts, n) {
+  const state = frame({ frame: n, owned: n > 1, enabled: n > 1 })
+  state.rows.forEach((row, i) => {
+    row.pos = row.goal = counts[i]
+  })
+  return state
+}
+
 test('return to start sends calibrated meeting counts over the nearest J6 arc', () => {
   const start = [18, -14, -44, 50, 5, -746].map(profile.count)
   const target = [...home.slice(0, 5), -720].map(profile.count)
-  const pose = (counts, n) => {
-    const state = frame({ frame: n, owned: n > 1, enabled: n > 1 })
-    state.rows.forEach((row, i) => {
-      row.pos = row.goal = counts[i]
-    })
-    return state
-  }
   const { device, writes, input } = station(pose(start, 1))
 
   input(20, { action: 'acquire' })
@@ -131,6 +144,94 @@ test('return to start sends calibrated meeting counts over the nearest J6 arc', 
   assert.equal(device.active, true)
   assert.equal(device.planner.moving, false)
   assert.deepEqual(actual, target)
+})
+
+function returnAtWaypoint() {
+  // Exercise the negative-roll side of the R21 boundary with synthetic counts.
+  const start = [106.96, -82.17, 50.74, -16.69, -87.8, -319.31].map(profile.count)
+  const { device, writes, input } = station(pose(start, 1))
+  let now = 50
+  let n = 2
+
+  input(20, { action: 'acquire' })
+  device.observe(pose(start, n), 40)
+  input(now, { action: 'reset' })
+
+  function advance({ lag = 0, pending = false, moving = false, fresh = true, action = '', keys = [] } = {}) {
+    now += 30
+
+    if (fresh) {
+      const { op, counts = device.last, press } = writes.at(-1)
+      const state = pose(counts, ++n)
+      state.rows[4].pos = Math.max(start[4], counts[4] - lag)
+      state.rows[4].moving = moving
+      if (op === 'pose') Object.assign(state, { active: op, posePress: press, poseTarget: counts, posePending: pending })
+
+      device.observe(state, now)
+    }
+
+    input(now, { action, keys })
+  }
+
+  while (n < 120 && !device.planner.route?.checkpoint) advance({ lag: 64 })
+  assert.ok(device.planner.route?.checkpoint)
+  assert.equal(writes.at(-1).counts[4], profile.count(0, 4))
+
+  return { device, writes, advance, start }
+}
+
+test('R21 return waits for fresh settled J5 feedback before turning J6', () => {
+  const { writes, advance, start } = returnAtWaypoint()
+  advance()
+
+  for (const delay of [{ fresh: false }, { lag: 64 }, { pending: true }, { moving: true }]) {
+    for (let i = 0; i < 5; i++) advance(delay)
+  }
+  assert.ok(writes.every((w) => w.op !== 'pose' || w.counts[5] === start[5]))
+
+  for (let i = 0; i < 120 && writes.at(-1).op === 'pose'; i++) advance()
+  assert.equal(writes.at(-1).op, 'end')
+  assert.equal(writes.at(-1).settled, true)
+  assert.deepEqual(writes.at(-2).counts, [...home.slice(0, 5), -360].map(profile.count))
+})
+
+test('an unconfirmed J5 waypoint times out even with fresh USB frames and input', () => {
+  const { device, writes, advance, start } = returnAtWaypoint()
+
+  for (let i = 0; i < 66; i++) advance({ lag: 64 })
+  assert.equal(device.active, true)
+  for (let i = 0; i < 3 && device.active; i++) advance({ lag: 64 })
+
+  assert.equal(device.active, false)
+  assert.match(device.notice, /waypoint unconfirmed/)
+  assert.equal(writes.at(-1).op, 'stop')
+  assert.ok(writes.every((w) => w.op !== 'pose' || w.counts[5] === start[5]))
+})
+
+test('a second reset cannot skip the checkpoint and steering cancels the queued leg', () => {
+  const { device, writes, advance, start } = returnAtWaypoint()
+  advance({ lag: 600, pending: true, action: 'reset' })
+  for (let i = 0; i < 10; i++) advance({ lag: 600, pending: true })
+  assert.ok(device.planner.route?.checkpoint)
+  advance({ lag: 600, pending: true, keys: ['PanRight'] })
+  assert.equal(device.planner.route, null)
+  assert.equal(writes.at(-1).op, 'end')
+  assert.ok(writes.every((w) => w.op !== 'pose' || w.counts[5] === start[5]))
+})
+
+test('holding at the waypoint cancels the remaining return even after J5 settles', () => {
+  const { device, writes, advance } = returnAtWaypoint()
+  advance({ lag: 64 })
+  advance({ lag: 64, action: 'hold' })
+  assert.equal(writes.at(-1).op, 'end')
+  assert.equal(writes.at(-1).settled, false)
+  const count = writes.length
+
+  for (let i = 0; i < 10; i++) advance()
+  assert.equal(device.active, true)
+  assert.equal(device.settling, null)
+  assert.equal(device.planner.moving, false)
+  assert.equal(writes.length, count)
 })
 
 test('a foreign owner, a thermal event or stale readings preclude motion', () => {

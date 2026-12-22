@@ -20,6 +20,7 @@ export function validate(data, limits) {
     dx = 0,
     dy = 0,
     look = false,
+    flippedPhone = false,
     levelHorizon = false,
     speed = 1,
     smooth = true,
@@ -35,6 +36,7 @@ export function validate(data, limits) {
   if (
     typeof smooth !== 'boolean' ||
     typeof look !== 'boolean' ||
+    typeof flippedPhone !== 'boolean' ||
     typeof levelHorizon !== 'boolean' ||
     !['straight', 'best'].includes(path) ||
     !actions.has(action)
@@ -51,7 +53,7 @@ export function validate(data, limits) {
   if ((action || joint) && (keys.length || dx || dy)) return null
 
   // Older receivers omit the switch. Preserve their gesture-relative horizon.
-  return { tick, seq, keys, dx, dy, look, speed: Math.min(speed, 1), levelHorizon, action, joint, turn }
+  return { tick, seq, keys, dx, dy, look, speed: Math.min(speed, 1), flippedPhone, levelHorizon, action, joint, turn }
 }
 
 export class Simulation {
@@ -180,6 +182,7 @@ export class Session {
       dx,
       dy,
       speed,
+      flippedPhone: input.flippedPhone,
       levelHorizon: input.levelHorizon,
       action,
       joint,

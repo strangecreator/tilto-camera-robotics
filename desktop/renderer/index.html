@@ -101,6 +101,11 @@
             <button class="stop" id="stop" disabled>× &nbsp;Stop</button>
           </div>
           <p id="armStatus" role="status" hidden></p>
+          <details id="releaseHelp" hidden>
+            <summary id="releaseLock">Remote torque release is locked</summary>
+            <p>Select Stop. Have someone support the arm and phone. In Tilto Board, select Stop and disconnect, check
+              <strong>Allow remote torque release</strong> and reconnect. Pair with the new control code.</p>
+          </details>
         </section>
         <section id="armView" aria-labelledby="armHeading">
           <div class="row">
@@ -173,7 +178,7 @@
               role="switch"
               aria-checked="false"
               aria-labelledby="flippedPhoneLabel"
-              title="Use when the camera faces the opposite side of the clamp"
+              title="Turn on if the active camera faces back toward the arm at the start pose. Check the green cone in 3D view."
             >
               <span>Off</span>
             </button>

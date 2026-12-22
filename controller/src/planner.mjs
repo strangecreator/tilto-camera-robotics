@@ -36,10 +36,45 @@ function nearest(value, from, [lo, hi]) {
   return value + 360 * clamp(Math.round((from - value) / 360), first, last)
 }
 
+function segment(from, dest, next = null) {
+  const d = peak(from, dest)
+  const duration = Math.max(0.2, (d * 1.875) / 70, Math.sqrt((d * 5.8) / 240))
+  return { from: from.slice(), dest, elapsed: 0, duration, next }
+}
+
+// Keep J6 still while reducing roll. Try J5 alone before sharing travel with the other axes.
+// In a folded pose the phone may need to clear the links before J5 can turn.
+function returnRoute(model, q, dest) {
+  const roll = Math.abs(q[4] - dest[4])
+  const pan = Math.abs(q[5] - dest[5])
+  const fraction = roll / (roll + pan || 1)
+  const centered = q.with(4, dest[4])
+  const split = centered.map((v, i) => (i < 4 ? v + (dest[i] - v) * fraction : v))
+  const unfolded = [q[0], ...dest.slice(1, 4), q[4], q[5]]
+
+  const candidates = [[centered], [split]]
+  for (const pose of [unfolded, q.with(2, dest[2]), q.with(1, dest[1]), q.with(3, dest[3])]) {
+    candidates.push([pose], [pose, pose.with(4, dest[4])])
+  }
+
+  for (const via of candidates) {
+    const points = [q, ...via, dest]
+    if (points.some((p, i) => i > 0 && model.sweep(points[i - 1], p, true))) continue
+
+    let route = null
+    for (let i = points.length - 1; i > 0; i--) {
+      if (peak(points[i - 1], points[i]) > 1e-8) route = segment(points[i - 1], points[i], route)
+    }
+    return route
+  }
+  return null
+}
+
 export class Planner {
   constructor(limits) {
     this.limits = limits
     this.model = createSolver(limits)
+    this.flippedPhone = false
     this.flow = commandGlide()
     this.speed = 1
     this.levelHorizon = false
@@ -69,12 +104,14 @@ export class Planner {
   receive(input) {
     const { action, dx, dy, look, speed, joint, turn } = input
     const leveling = input.levelHorizon ?? this.levelHorizon
+    const flipped = input.flippedPhone ?? this.flippedPhone
     const keys = leveling ? input.keys.filter((k) => k !== 'ArrowLeft' && k !== 'ArrowRight') : input.keys
     const dragging = dx || dy || keys.some((k) => motionKeys.includes(k))
 
-    if (this.levelHorizon !== leveling) {
+    if (this.levelHorizon !== leveling || this.flippedPhone !== flipped) {
       this.hold()
       this.levelHorizon = leveling
+      this.flippedPhone = flipped
     }
     if (action === 'hold') return this.hold()
     if (action === 'mark') this.mark = this.q.slice()
@@ -107,16 +144,14 @@ export class Planner {
       }
       const dest = (action === 'reset' ? home : this.mark).slice()
       dest[5] = nearest(dest[5], this.q[5], this.limits[5])
-      this.issue = this.model.sweep(this.q, dest) || ''
+      this.issue = this.model.check(this.q) || this.model.check(dest)
+      if (this.issue) return
 
-      if (!this.issue) {
-        const d = peak(this.q, dest)
-        this.route = {
-          from: this.q.slice(),
-          dest,
-          elapsed: 0,
-          duration: Math.max(0.2, (d * 1.875) / 70, Math.sqrt((d * 5.8) / 240))
-        }
+      this.issue = this.model.sweep(this.q, dest, action === 'reset') || ''
+      if (!this.issue) this.route = segment(this.q, dest)
+      else if (action === 'reset') {
+        this.route = returnRoute(this.model, this.q, dest)
+        if (this.route) this.issue = ''
       }
     } else if (action === 'turn') {
       this.hold()
@@ -170,8 +205,11 @@ export class Planner {
         u = u ** 3 * (10 + u * (-15 + 6 * u))
       }
 
-      for (let i = 0; i < 6; i++) next[i] = a.from[i] + (a.dest[i] - a.from[i]) * u
-      if (t === duration) this.route = null
+      for (let i = 0; i < 6; i++) next[i] = t === duration ? a.dest[i] : a.from[i] + (a.dest[i] - a.from[i]) * u
+      if (t === duration) {
+        this.route = a.next ?? null
+        if (this.route) this.route.checkpoint = true
+      }
     }
 
     this.issue = this.model.sweep(this.q, next) || ''
@@ -203,12 +241,14 @@ export class Planner {
     }
 
     const n = Math.max(1, Math.ceil(seconds * 60 - 1e-8))
+    // Joint targets, clearance and homing stay in the Board frame.
+    const steering = this.flippedPhone ? (this.flippedModel ??= createSolver(this.limits, true)) : this.model
     const inc = Object.fromEntries(Object.entries(cmd).map(([k, v]) => [k, v / n]))
     const settling = !Object.keys(input).length && Object.keys(cmd).every((k) => k === 'pan' || k === 'tilt')
 
     for (let i = 0; i < n; i++) {
       const prior = settling && this.memory.prev
-      const advance = () => this.model.step(this.q, inc, seconds / n, this.memory, false, this.levelHorizon)
+      const advance = () => steering.step(this.q, inc, seconds / n, this.memory, false, this.levelHorizon)
       let result = advance()
 
       if (prior && result.why === 'Reach limit') {

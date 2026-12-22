@@ -6,7 +6,7 @@ import geometry from './geometry.json' with { type: 'json' }
 
 export const home = Object.freeze([0, -21, -39, 60, 0, 0])
 
-export function createSolver(DIMS) {
+export function createSolver(DIMS, flippedPhone = false) {
   // Coordinates are in millimetres. Angles are offsets from the supported L pose.
 
   const V = (...a) => new T.Vector3(...a),
@@ -28,6 +28,16 @@ export function createSolver(DIMS) {
 
   const jointLimits = (_, i) => (i === 3 ? [DIMS[3][0], Math.min(90, DIMS[3][1])] : DIMS[i])
 
+  // Receiver already maps the input directions. Move only the optical center
+  // through the same half turn about the phone's up axis as the 3D view.
+  const lensFrame = M().fromArray(geometry.lens)
+  let flippedCenter
+  if (flippedPhone) {
+    const phone = geometry.objects.find((part) => part.tag === '150 × 74 mock phone')
+    const center = V(...phone.lo).lerp(V(...phone.hi), 0.5)
+    flippedCenter = xyz(lensFrame).sub(center).applyAxisAngle(col(lensFrame, 1), Math.PI).add(center)
+  }
+
   function fk(m, q) {
     const rig = geometry,
       mats = [M()],
@@ -43,8 +53,10 @@ export function createSolver(DIMS) {
       r.setPosition(p.clone().sub(p.clone().applyMatrix4(r)))
       mats.push(mats[i].clone().multiply(r))
     }
-    const lens = mats.at(-1).clone().multiply(M().fromArray(rig.lens))
-    return { mats, pivots, axes, lens, p: xyz(lens), right: col(lens, 0).negate(), up: col(lens, 1), f: col(lens, 2) }
+    const lens = mats.at(-1).clone().multiply(lensFrame)
+    const reference = xyz(lens)
+    const p = flippedCenter ? flippedCenter.clone().applyMatrix4(mats.at(-1)) : reference
+    return { mats, pivots, axes, lens, p, reference, right: col(lens, 0).negate(), up: col(lens, 1), f: col(lens, 2) }
   }
   // J5 against the head, sampled every 2 degrees of roll at 3-degree J6 intervals.
   // Sentinel values ±92 mean no intersection found out to the ±90 simulation cap.
@@ -204,7 +216,7 @@ export function createSolver(DIMS) {
     const [base, sh, el, wr, tip] = s.pivots
     const link = new T.Line3(sh, el),
       near = V()
-    for (const p of [wr, tip, s.p]) {
+    for (const p of [wr, tip, s.reference]) {
       const linkGap = link.closestPointToPoint(p, true, near).distanceTo(p) - 46
       const baseGap = Math.max(p.z - 103, Math.hypot(p.x, p.y) - 66)
       if (margins) margins.push(linkGap, baseGap)
@@ -319,7 +331,7 @@ export function createSolver(DIMS) {
   // The reachable roll corridor changes discontinuously at half-bin crossings.
   // Check the whole line on each side of those boundaries, even in a short step.
 
-  function sweepCheck(m, q, end) {
+  function sweepCheck(m, q, end, returning = false) {
     const dq = q.map((v, i) => end[i] - v)
     const n = Math.max(1, Math.ceil(maxAbs(dq) / 0.43))
     const cuts = Array.from({ length: n }, (_, i) => (i + 1) / n)
@@ -328,6 +340,15 @@ export function createSolver(DIMS) {
         b = Math.max(q[5], end[5])
       for (let edge = Math.ceil((a - 1.5) / 3) * 3 + 1.5; edge <= b; edge += 3) {
         const t = (edge - q[5]) / dq[5]
+        // A rounded pan target can enter the tighter bin before roll has
+        // cleared it. Reserve one encoder count on both axes when homing.
+        if (returning && dq[4]) {
+          const count = 360 / 4096
+          const progress = Math.max(0, t - count / Math.abs(dq[5]))
+          const roll = q[4] + Math.sign(dq[4]) * Math.max(0, Math.abs(dq[4]) * progress - count)
+          const [lo, hi] = rollBounds(m, edge + Math.sign(dq[5]) * 1e-6)
+          if (roll < lo || roll > hi) return { why: 'R21 clearance · reduce roll or reframe' }
+        }
         for (const dt of [-1e-7, 1e-7]) if (t + dt > 0 && t + dt < 1) cuts.push(t + dt)
       }
       cuts.sort((x, y) => x - y)
@@ -1268,7 +1289,7 @@ export function createSolver(DIMS) {
   return {
     readouts,
     check: (q) => bounds('E', q).why,
-    sweep: (a, b) => sweepCheck('E', a, b).why,
+    sweep: (a, b, returning) => sweepCheck('E', a, b, returning).why,
     step(q, input, dt, memory, straight, levelHorizon = false) {
       straightOnly = straight
       const result = solveCamera('E', q, input, dt, memory, true)

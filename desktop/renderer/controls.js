@@ -90,6 +90,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
         dx: clamp(input.dx, -8192, 8192),
         dy: clamp(input.dy, -8192, 8192),
         look: looking(),
+        flippedPhone: settings.flippedPhone,
         speed: clamp(settings.speed, 0.1, 1),
         smooth: true,
         path: 'best',
@@ -159,8 +160,15 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     el('stop').disabled = !state || (!drive && !state.active && !acquiring)
     el('torque').setAttribute('aria-checked', String(!!state?.torque))
     el('torque').querySelector('span').textContent = state?.torque ? 'On' : holding ? 'Partial' : 'Off'
-    el('torque').disabled = !ready() || waiting || acquiring || (holding && !state.canRelease)
-    el('torque').title = holding && !state.canRelease ? 'Local operator controls torque release' : 'Toggle holding torque'
+    const locked = holding && !state.canRelease
+    el('torque').disabled = !ready() || waiting || acquiring || locked
+    el('torque').title = locked ? 'Enable remote torque release in Tilto Board' : 'Toggle holding torque'
+    el('releaseHelp').hidden = !locked
+    if (locked) el('torque').setAttribute('aria-describedby', 'releaseLock')
+    else {
+      el('releaseHelp').open = false
+      el('torque').removeAttribute('aria-describedby')
+    }
     el('enable').hidden = !holding || (enabled && state.active)
     el('enable').disabled = !ready() || waiting || acquiring
     const olderBoard = state && typeof state.levelHorizon !== 'boolean'

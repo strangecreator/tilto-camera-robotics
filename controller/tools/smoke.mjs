@@ -106,6 +106,9 @@ try {
 
   const page = await launch()
   await page.waitForSelector('#update:visible')
+  assert.equal(await page.isChecked('#release'), true)
+  await page.evaluate(() => document.getElementById('release').click())
+  assert.equal(await page.isChecked('#release'), false)
   assert.equal(await page.textContent('#updateStatus'), 'Tilto Board ' + next.version + ' available')
   await page.click('#settings')
   assert.equal(await page.inputValue('#feed'), feed)
@@ -125,6 +128,7 @@ try {
   await page.click('#stop')
   await page.waitForSelector('#setup')
   assert.equal(await page.inputValue('#control'), '')
+  assert.equal(await page.isChecked('#release'), false, 'Keep a local opt-out on reconnect')
 
   await app.evaluate(({ dialog }) => {
     dialog.showMessageBox = async () => ({ response: 0 })

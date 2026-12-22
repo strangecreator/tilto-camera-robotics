@@ -39,20 +39,24 @@ export function readProfile(html) {
     return numbers
   }
 
-  const sign = read('sign'),
+  const stationSign = read('sign'),
     zero = read('const zeroAt'),
     offset = read('const offsets')
 
   if (
     !token ||
     !html.includes('Movement control · E 1.6') ||
-    !same(sign, [-1, 1, 1, 1, -1, -1]) ||
+    !same(stationSign, [-1, 1, 1, 1, -1, -1]) ||
     zero.some((n) => !Number.isInteger(n) || n < 0 || n >= 4096) ||
     offset.some((n) => Math.abs(n) > 90)
   ) {
     throw Error('Unsupported station mapping')
   }
 
+  // The bundled 1.6 station labels wrist roll backwards. On the calibrated
+  // arm, increasing J5 counts rotate the head about the positive model axis.
+  // Apply that convention to feedback and goals, preserving the upright zero.
+  const sign = stationSign.with(4, 1)
   return {
     token,
     angle: (n, i) => offset[i] + sign[i] * (n - zero[i]) * degrees,
@@ -261,7 +265,12 @@ export class Station {
     if (!this.active || this.suspended || f.busy || this.settling !== null) return
     if (input.action === 'hold') return this.hold()
     this.notice = ''
+    const leg = this.planner.route
+    const staged = leg?.next || leg?.checkpoint
+    // Repeated clicks must never replan from an unconfirmed target.
+    if (staged && input.action === 'reset') return
     this.planner.receive(input)
+    if (staged && this.planner.route !== leg) this.hold()
   }
 
   hold() {
@@ -275,6 +284,37 @@ export class Station {
     this.settling = this.f.frame
   }
 
+  waypointReady(now) {
+    const leg = this.planner.route
+    if (!leg?.checkpoint) return true
+
+    // Keep sending the waypoint until the USB station finishes its batch and
+    // newer encoders confirm the wrist actually cleared the next leg.
+    const f = this.f
+    leg.arrival ??= { frame: f.frame, time: now }
+    const confirmed = !this.gesture || (f.posePress === this.gesture && same(f.poseTarget, this.target()))
+    const settled =
+      f.frame > leg.arrival.frame &&
+      confirmed &&
+      !f.posePending &&
+      f.rows.every((row, i) => !row.moving && Math.abs(this.joints[i] - leg.from[i]) <= 3)
+
+    if (!settled && now - leg.arrival.time < 2000) return false
+
+    const issue = settled ? this.feedback.sweep(this.joints, leg.dest) : 'Return stopped · waypoint unconfirmed'
+    if (issue) {
+      this.stop(issue)
+      return false
+    }
+
+    leg.checkpoint = false
+    return true
+  }
+
+  target() {
+    return this.last.map((n, i) => (this.axes[i] ? n : this.seed[i]))
+  }
+
   step(dt, now) {
     if (now - this.seen >= 400) {
       this.online = false
@@ -283,7 +323,8 @@ export class Station {
     if (this.arming && now - this.arming > 1000) return this.stop('Hold unconfirmed')
     const f = this.f
     if (!this.active || this.suspended || f.busy || this.settling !== null) return
-    this.planner.step(dt)
+    if (this.waypointReady(now)) this.planner.step(dt)
+    if (!this.active) return
 
     const { angle, count } = this.profile
     const next = this.planner.q.map(count)
@@ -318,7 +359,7 @@ export class Station {
       this.changed = now
     }
 
-    const target = next.map((n, i) => (this.axes[i] ? n : this.seed[i]))
+    const target = this.target()
     if (
       !changed &&
       !this.planner.moving &&

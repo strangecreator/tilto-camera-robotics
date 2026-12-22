@@ -115,7 +115,6 @@ service.listen((state) => {
     el('control').value = ''
     el('copy').textContent = 'Copy code'
     if (phase === 'idle') {
-      el('release').checked = false
       draw()
     } else {
       badge(phase === 'closing' ? 'Stopping' : 'Connecting')

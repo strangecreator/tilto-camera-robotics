@@ -388,18 +388,48 @@ test('legacy settings follow the same smooth, best-effort route at a maximum of 
   }
 })
 
-test('return to start checks the complete route and can be interrupted without releasing torque', () => {
+test('return to start routes around the wrist, folded arm and table even at multi-turn pan angles', () => {
+  for (const [q, obstacle] of [
+    [[101, -65, -50, -33, 66, -121], /R21/],
+    [[-0.09, -92.89, -73.01, -98, -9.76, 175.17], /Table/],
+    [[-0.09, 79.812, -77.75, -92.63, 39.99, -93.87], /Link 8/],
+    [[-93.8671875, -22.93, -15.52, -24.6, -67.1484375, 2250.87890625], /R21/]
+  ]) {
+    const { d, send } = rig()
+    d.joints = q
+    const goal = home.with(5, Math.round(q[5] / 360) * 360 || 0)
+    const model = d.planner.model
+    assert.equal(model.check(q), '')
+    assert.match(model.sweep(q, goal) || model.sweep(q, goal, true), obstacle)
+    send({ action: 'acquire' })
+    let report = send({ action: 'reset' })
+    assert.ok(d.planner.route.next)
+    for (let i = 0; i < 500 && report.moving; i++) {
+      const previous = report.joints
+      report = send()
+      assert.ok(!model.sweep(previous, report.joints))
+    }
+    assert.equal(report.moving, false)
+    assert.ok(report.active && report.torque)
+    assert.deepEqual(report.joints, goal)
+  }
+})
+
+test('return to start rejects an unreachable destination before moving any joint', () => {
   const { d, send } = rig()
   d.joints = [101, -65, -50, -33, 66, -121]
+  d.limits[3][1] = 45
   assert.ok(!d.planner.model.check(d.joints))
   const start = send({ action: 'acquire' })
   const blocked = send({ action: 'reset' })
 
   assert.equal(blocked.moving, false)
-  assert.match(blocked.status, /clearance/)
+  assert.match(blocked.status, /Wrist bend limit/)
   assert.deepEqual(blocked.joints, start.joints)
+})
 
-  send({ action: 'stop' })
+test('return to start can be interrupted without releasing torque', () => {
+  const { d, send } = rig()
   d.joints = [25, -12, -30, 45, -8, 731]
   send({ action: 'acquire' })
   const moving = send({ action: 'reset', speed: 0.4 })

@@ -35,7 +35,9 @@ Shift+W/S still lifts and lowers the phone. Horizontal aiming keeps its directio
 
 The switch starts off. The Receiver remembers it between sessions. Changing it during control sends Hold and clears held inputs.
 Press a key or start a fresh drag to move again. The 3D phone and its camera cone turn together.
-Joint readings, direct joint controls, Return to start and the Board’s best-effort planner keep their physical reference.
+With Receiver 0.1.20 and Board 0.1.13, the planner uses the lens position on the selected side of the clamp.
+During a pan or tilt it tries to keep that lens in place. Joint readings, direct joint controls, position
+readouts and Return to start keep their physical reference.
 
 ## Auto roll correction
 

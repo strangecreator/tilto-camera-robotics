@@ -269,6 +269,15 @@ p {
 #armStatus.warn {
   color: #ffbf91;
 }
+#releaseLock {
+  margin-top: 8px;
+  color: var(--mint);
+  font-size: 13px;
+  min-height: 24px;
+}
+#releaseHelp p {
+  margin-top: 4px;
+}
 .toggle {
   display: flex;
   align-items: center;

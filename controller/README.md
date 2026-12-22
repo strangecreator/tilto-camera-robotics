@@ -54,8 +54,9 @@ Network Stop depends on communication and station power.
    Open Tilto Board and select the board under **USB board**. Use **Refresh USB ports** if you connected it after opening the app.
    A missing, different or ambiguous adapter serial number leaves that port disabled.
 2. Paste the **Arm board code** from the live phone meeting. Check the displayed server and confirm who will operate the arm.
-   **Allow remote torque release** is off by default. Enable it only when the local operator can support the entire arm and phone
-   during release. To change this permission, disconnect and pair again.
+   **Allow remote torque release** starts checked when Tilto Board opens. Clear it to keep release local. The choice stays
+   in effect across reconnects until you change it or quit the app. To change it, disconnect and pair again.
+   The operator must confirm that someone is supporting the arm and phone before releasing torque.
 3. Select **Connect**. The local station checks the adapter and six motors before the relay issues the **Control code**.
    Use **Copy code** and share it with the operator along with the phone’s **Meeting code**. Leave Tilto Board open.
 4. The operator joins with both codes, verifies the live image and six joint readings, then turns **Torque** on
@@ -147,6 +148,10 @@ The Windows installer is unsigned and the macOS packages use ad hoc signing. The
 its own verification key. Each package checks the connected adapter against the fingerprint in its hardware profile.
 The current profile supports the calibrated arm only. Publish the release from its own [Board directory](../deploy/README.md#desktop-downloads).
 
+Board 0.1.13 corrects the J5 direction in both conversions from the bundled 1.6 station. The calibrated upright reference
+is 2,044 counts. Model roll is `(counts - 2044) × 360 / 4096` degrees. This correction leaves the motor registers, J6
+reference and travel limits unchanged. **Flipped phone** changes the active lens direction independently of J5.
+
 ## Device protocol, version 1
 
 The phone generates `tilto1.<origin>.<id>.<deviceToken>`. The origin is a canonical HTTPS origin including any custom port,
@@ -177,6 +182,10 @@ The optional boolean `levelHorizon` in state advertises support and reports the 
 the selected value on input packets. True disables manual roll keys. Omitting the field preserves the original
 behavior for older Receivers. Input diagnostics store this boolean as `mode` on the relay.
 
+Receiver 0.1.20 also sends `flippedPhone` on each input. A missing flag means the standard mounting.
+Receiver maps the control directions. Board 0.1.13 uses the flag to locate the active lens for steering.
+Both mounts share the same joint limits, clearance geometry, position reference and return paths.
+
 `active` grants operator input. `engaged` counts holding motors, and `torque` is true when all six hold. The arrays follow joint order J1 to J6. Measured `joints` are distinct from the current planner `target`. The HUD uses the kinematic lens pose. Angles are degrees and height is in millimetres. `delta` gives right, forward and up from Reset in millimetres. The simulator represents unrestricted J6 travel as null endpoints. The physical station reports the signed travel available on its hardware.
 
 The operator sends an input every 50 ms including periods at rest. Each input echoes the latest device tick and increments `seq`.
@@ -184,14 +193,15 @@ The operator sends an input every 50 ms including periods at rest. Each input ec
 ```json
 {
   "type": "input", "seq": 25, "tick": 152, "keys": ["KeyW"], "dx": 0, "dy": 0,
-  "look": false, "speed": 1, "smooth": true, "path": "best", "action": "", "joint": null
+  "look": false, "flippedPhone": false, "speed": 1, "smooth": true, "path": "best", "action": "", "joint": null
 }
 ```
 
 - `KeyW` and `KeyS` travel along the camera view. Either shift key changes these to lift. `KeyA` and `KeyD` slide. `ArrowLeft` and `ArrowRight` roll. The on-screen buttons can also send `PanLeft`, `PanRight`, `TiltUp` and `TiltDown`.
 - Mouse deltas accumulate in pixels between packets after local zoom and sensitivity scaling. `look` selects pointer capture. Set `speed` from 0.1 to 1.0. The gateway clamps legacy speeds up to 1.5 at 1.0 and always uses smooth response and best-effort planning.
 - A one-shot command uses empty keys and zero deltas. Send `acquire`, `release`, `stop`, `hold` or `reset` in `action`. A slider uses `joint: [zeroBasedIndex, targetDegrees]` with an empty action.
-- Hold cancels the current move and retains control. Stop also relinquishes control. Return to start (`reset`) uses the calibrated meeting pose and selects the nearest equivalent J6 angle within travel. The planner checks the complete return path before starting and checks each step as the arm moves.
+- Hold cancels the current move and retains control. Stop also relinquishes control.
+- Return to start (`reset`) selects the nearest equivalent J6 angle within travel. If the direct path is blocked, the Board tries centering J5 or moving the shoulder, elbow or wrist first. It checks every leg before starting and every step during motion. Between legs, it waits up to two seconds for fresh, settled motor readings and checks the next leg from the measured pose. Repeated clicks preserve the pending checks.
 - The protocol still accepts legacy `mark`, `glide` and `turn` commands. Glide chooses the nearest equivalent J6 angle for a stored pose. Turn follows the requested signed arc in degrees, positive to the right.
 - The gateway rejects replayed sequence numbers and inputs based on ticks aged 500 ms or more. Stop takes priority.
 - During active control, 500 ms without a fresh echoed tick cancels motion and sets `inputHeld` while keeping `active` true.
