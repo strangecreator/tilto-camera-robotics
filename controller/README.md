@@ -193,7 +193,12 @@ The operator sends an input every 50 ms including periods at rest. Each input ec
 - A one-shot command uses empty keys and zero deltas. Send `acquire`, `release`, `stop`, `hold` or `reset` in `action`. A slider uses `joint: [zeroBasedIndex, targetDegrees]` with an empty action.
 - Hold cancels the current move and retains control. Stop also relinquishes control. Return to start (`reset`) uses the calibrated meeting pose and selects the nearest equivalent J6 angle within travel. The planner checks the complete return path before starting and checks each step as the arm moves.
 - The protocol still accepts legacy `mark`, `glide` and `turn` commands. Glide chooses the nearest equivalent J6 angle for a stored pose. Turn follows the requested signed arc in degrees, positive to the right.
-- The gateway rejects replayed sequence numbers and ignores ticks older than 500 ms. Stop takes priority. Expired input, peer loss or disconnect cancels motion and requires explicit reacquisition. Local station feedback also expires after 400 ms. Acquire, stop and release remain separate operations across reconnects.
+- The gateway rejects replayed sequence numbers and inputs based on ticks aged 500 ms or more. Stop takes priority.
+- During active control, 500 ms without a fresh echoed tick cancels motion and sets `inputHeld` while keeping `active` true.
+  The Receiver clears pending gestures and sends a neutral heartbeat using a tick issued after the hold.
+  Fresh steering then works without another Acquire. The deadline for this recovery is 1,500 ms from the last accepted tick's issue time.
+- At the deadline the Board revokes control. Stop, peer loss and disconnect still revoke it immediately.
+  Pending acquisition keeps its 500 ms deadline. Local station feedback expires after 400 ms.
 
 ## Geometry
 

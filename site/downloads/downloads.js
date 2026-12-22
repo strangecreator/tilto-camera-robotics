@@ -5,6 +5,7 @@ const switches = document.querySelectorAll('[data-os]')
 const problem = one('.problem')
 const notes = {
   receiver: {
+    '0.1.19': 'Recover control after brief delays with Board 0.1.12',
     '0.1.18': 'Look, Tilt and Roll now follow the flipped lens',
     '0.1.17': 'Changed vertical Look controls for flipped phones',
     '0.1.16': 'Auto roll correction and a collapsible control panel',
@@ -26,6 +27,7 @@ const notes = {
     '0.1.0': 'First release'
   },
   board: {
+    '0.1.12': 'Keep control for 1.5 seconds while the arm holds during delays',
     '0.1.11': 'Automatic horizon leveling while steering',
     '0.1.10': 'New update server address',
     '0.1.9': 'Control timing and motor diagnostics',

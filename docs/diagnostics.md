@@ -32,9 +32,10 @@ A missing final batch is only detectable by comparing with the original files.
 
 Look at the `acquisition` event for station ownership, motion, feedback age and other conditions at the time of Acquire.
 A late request produces `expired_input` with `action=acquire`, shown as `acquire_late` in the summary.
-A timeout after acquisition starts produces `control_expired`.
-The Board records a `delay` if its processing interval reaches 100 ms or the feedback age reaches 150 ms.
-These thresholds affect logging only. Compare `stepMs`, `feedbackAge` and the relay timing counters below.
+Starting with Board 0.1.12, a `delay` with `reason=network` marks a temporary hold at 500 ms during active control.
+A neutral heartbeat with a fresh tick clears the hold. A `control_expired` entry means the operator must acquire control again.
+Other `delay` entries record processing intervals of 100 ms or feedback ages of 150 ms.
+Those two thresholds affect logging only. Compare `stepMs`, `feedbackAge` and the relay timing counters below.
 
 Each upload comes from the current attempt's Board and station files, including setup events since the previous disconnect.
 The app sends validated control inputs, joint targets, measured positions, motor voltage, temperature, torque,
@@ -83,7 +84,8 @@ Read these JSONL files directly. The `diagnose.mjs` script above processes relay
 4. For interrupted motion, compare the `tick` and `seq` fields of each `input` entry with nearby `state` entries.
    The `age` field measures the time since the board sent the echoed tick, in milliseconds.
    The measured joints are `joints` and the planner goals are `target`. Look for `expired_input`, `ignored_sequence`,
-   `stop`, `relay_closed` and `disconnect`. The control deadline is 500 ms from the echoed telemetry tick.
+   `stop`, `relay_closed` and `disconnect`. The control deadline is 1,500 ms from the last accepted telemetry tick's
+   issue time. Pending acquisition and earlier Board versions use 500 ms.
 
 | Relay event | What to check |
 | --- | --- |

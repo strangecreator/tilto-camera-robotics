@@ -163,7 +163,7 @@ test('release requires local permission, stationary motors and explicit action',
   assert.deepEqual(free.writes, [{ op: 'release', supported: true, frame: 1, ids: [1, 2, 3, 4, 5, 6] }])
 })
 
-test('acquisition and active control expire at 500 ms even with fresh servo feedback', () => {
+test('with fresh servo feedback, arming expires at 500 ms and active control expires at 1500 ms', () => {
   for (const active of [false, true]) {
     const { session, device, writes, input } = station()
     input(20, { action: 'acquire' })
@@ -175,7 +175,17 @@ test('acquisition and active control expire at 500 ms even with fresh servo feed
     assert.equal(before.signalExpired, false)
 
     session.advance(520, 0.02)
-    const after = session.report(520)
+    if (active) {
+      assert.equal(session.report(520).inputHeld, true)
+      for (const [index, now] of [620, 920, 1220, 1519].entries()) {
+        device.observe(frame({ frame: 3 + index, owned: true, enabled: true }), now)
+        session.advance(now, 0.02)
+        assert.equal(device.active, true)
+      }
+      session.advance(1520, 0.02)
+    }
+
+    const after = session.report(active ? 1520 : 520)
     assert.equal(after.signalExpired, true)
     assert.equal(after.arming, false)
     assert.equal(after.active, false)
@@ -185,6 +195,59 @@ test('acquisition and active control expire at 500 ms even with fresh servo feed
       ['enable', 'stop']
     )
   }
+})
+
+test('an input gap ends the USB gesture once and fresh steering starts a new press from measured positions', () => {
+  const { session, device, writes, input } = station()
+  input(20, { action: 'acquire' })
+  device.observe(frame({ frame: 2, owned: true, enabled: true }), 40)
+  input(50, { keys: ['KeyW'] })
+  input(80, { keys: ['KeyW'] })
+  const press = writes.at(-1).press
+  assert.ok(press)
+
+  device.observe(frame({ frame: 3, owned: true, enabled: true, active: 'pose' }), 350)
+  session.advance(579, 0.02)
+  assert.equal(device.gesture, press)
+  session.advance(580, 0.02)
+  assert.deepEqual(writes.at(-1), { op: 'end', press, settled: false, frame: 3 })
+  const count = writes.length
+
+  const settled = frame({ frame: 4, owned: true, enabled: true })
+  settled.rows[0].pos += 2
+  device.observe(settled, 640)
+  session.advance(700, 0.02)
+  input(750, {})
+  assert.equal(session.report(750).inputHeld, false)
+  assert.equal(device.active, true)
+  assert.equal(device.engaged, 6)
+  assert.equal(device.planner.moving, false)
+  assert.equal(writes.length, count)
+
+  input(800, { keys: ['KeyW'] })
+  input(830, { keys: ['KeyW'] })
+  const start = writes[count]
+  assert.equal(start.op, 'pose')
+  assert.equal(start.start, true)
+  assert.notEqual(start.press, press)
+  assert.deepEqual(
+    start.counts,
+    settled.rows.map((row) => row.pos)
+  )
+})
+
+test('the 400 ms feedback deadline still stops the USB station during input recovery', () => {
+  const { session, device, writes, input } = station()
+  input(20, { action: 'acquire' })
+  device.observe(frame({ frame: 2, owned: true, enabled: true, age: 0 }), 320)
+  session.advance(520, 0.02)
+  assert.equal(session.report(520).inputHeld, true)
+
+  session.advance(720, 0.02)
+  assert.equal(device.active, false)
+  assert.equal(device.online, false)
+  assert.equal(writes.at(-1).op, 'stop')
+  assert.equal(session.report(720).status, 'Stale feedback')
 })
 
 test('a denied acquire or local station stop keeps its own reason across an input gap', () => {

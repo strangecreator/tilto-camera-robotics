@@ -13,6 +13,8 @@ const commands = [
 const accepted = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD', 'ShiftLeft', 'ShiftRight', 'ArrowLeft', 'ArrowRight'])
 const rollKeys = new Set(['ArrowLeft', 'ArrowRight'])
 const stage = el('stage')
+const motionTimeout = 500
+const controlTimeout = 1500
 
 export function confirmAction(title, text, label, action) {
   const dialog = el('question')
@@ -41,17 +43,20 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     focusLost = false
   let paired = false,
     acquiring = false,
+    waitingForState = false,
     joint,
     lastAcquisition = 0
   const keyboard = new Set()
   const held = new Map()
   const reconnecting = 'Reconnecting controls…'
-  const canSend = () => socket?.readyState === WebSocket.OPEN && last && performance.now() - received < 450
+  const canSend = () => socket?.readyState === WebSocket.OPEN && last && performance.now() - received < controlTimeout
+  const stale = () => performance.now() - received >= motionTimeout
+  const delayed = () => last?.inputHeld || stale()
   const looking = () => document.pointerLockElement === stage
   const focused = () => !focusLost && !document.hidden && !el('question').open && el('preferences').hidden
   const live = () => !!(canSend() && last.online && videoReady() && !focusLost && !document.hidden)
   const ready = () => live() && focused()
-  const active = () => ready() && enabled && last.active
+  const active = () => ready() && enabled && last.active && !delayed()
   const leveling = () => settings.levelHorizon && typeof last?.levelHorizon === 'boolean'
 
   function clearInput() {
@@ -63,7 +68,9 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
   }
 
   function send(action = '') {
-    if (!canSend() || (action !== 'stop' && !live())) return
+    // Stop always takes priority. A held Board needs a neutral heartbeat on a fresh tick.
+    if (socket?.readyState !== WebSocket.OPEN || !last) return
+    if (action !== 'stop' && (!live() || stale() || (action && last.inputHeld))) return
     if (socket.bufferedAmount > 8192) {
       socket.close()
       return
@@ -121,7 +128,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
   }
 
   function acquire() {
-    if (!ready() || acquiring) return
+    if (!ready() || acquiring || delayed()) return
     clearInput()
     acquiring = true
     lastAcquisition = performance.now()
@@ -133,6 +140,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     const state = canSend() ? last : null
     const online = state?.online
     const drive = active()
+    const waiting = online && delayed()
     const holding = state?.engaged > 0
     const label = el('device')
     label.textContent = state?.simulated
@@ -146,15 +154,15 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
             : 'Unpaired'
     label.className = state?.simulated ? 'tag simulated' : online ? 'tag live' : 'tag'
     el('armStatus').hidden = !state
-    el('armStatus').textContent = state?.status || ''
-    el('armStatus').classList.toggle('warn', !!state && !online)
+    el('armStatus').textContent = waiting ? 'Waiting for fresh arm data…' : state?.status || ''
+    el('armStatus').classList.toggle('warn', !!state && (!online || waiting))
     el('stop').disabled = !state || (!drive && !state.active && !acquiring)
     el('torque').setAttribute('aria-checked', String(!!state?.torque))
     el('torque').querySelector('span').textContent = state?.torque ? 'On' : holding ? 'Partial' : 'Off'
-    el('torque').disabled = !ready() || acquiring || (holding && !state.canRelease)
+    el('torque').disabled = !ready() || waiting || acquiring || (holding && !state.canRelease)
     el('torque').title = holding && !state.canRelease ? 'Local operator controls torque release' : 'Toggle holding torque'
-    el('enable').hidden = !holding || drive
-    el('enable').disabled = !ready() || acquiring
+    el('enable').hidden = !holding || (enabled && state.active)
+    el('enable').disabled = !ready() || waiting || acquiring
     const olderBoard = state && typeof state.levelHorizon !== 'boolean'
     showToggle('flippedPhone', settings.flippedPhone)
     showToggle('levelHorizon', settings.levelHorizon, olderBoard ? 'Update Board' : '')
@@ -222,6 +230,10 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
       )
         return
 
+      // The first state after a stall can arrive before the next timer callback.
+      if (last && !canSend()) expireState()
+      if ((data.inputHeld && !last?.inputHeld) || (last && stale())) clearInput()
+      waitingForState = false
       last = data
       received = performance.now()
       if (acquiring && last.active) {
@@ -261,7 +273,20 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     }
   }
 
+  function expireState() {
+    log('control_error', { reason: 2, gap: performance.now() - received })
+    if (enabled || acquiring) stop()
+    last = null
+    draw()
+  }
+
   setInterval(() => {
+    if (last && !canSend()) return expireState()
+    if (last && stale() && !waitingForState) {
+      waitingForState = true
+      clearInput()
+      draw()
+    }
     if (el('question').open) {
       if (!live()) stop()
       else send()
@@ -269,11 +294,6 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     }
     if (acquiring && performance.now() - lastAcquisition > 2500) stop()
     if ((enabled || acquiring) && !ready()) stop()
-    if (last && !canSend()) {
-      log('control_error', { reason: 2, gap: performance.now() - received })
-      last = null
-      draw()
-    }
     if (ready()) send()
   }, 50)
 

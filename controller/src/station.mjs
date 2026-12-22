@@ -259,13 +259,14 @@ export class Station {
     }
 
     if (!this.active || this.suspended || f.busy || this.settling !== null) return
-    if (input.action === 'hold') {
-      if (this.gesture) this.end(false)
-      this.planner.hold()
-      return
-    }
+    if (input.action === 'hold') return this.hold()
     this.notice = ''
     this.planner.receive(input)
+  }
+
+  hold() {
+    if (this.gesture) this.end(false)
+    this.planner.hold()
   }
 
   end(settled) {

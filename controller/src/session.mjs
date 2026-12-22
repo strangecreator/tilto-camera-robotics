@@ -7,7 +7,8 @@ export { pairing } from './pairing.mjs'
 
 const actions = new Set(['', 'stop', 'hold', 'release', 'acquire', 'reset', 'mark', 'glide', 'turn'])
 const valid = (v, lo, hi) => Number.isFinite(v) && v >= lo && v <= hi
-const inputAge = 500
+const motionTimeout = 500
+const controlTimeout = 1500
 const expiryNotice = 'Control paused · input delayed. Select Acquire to resume.'
 
 export function validate(data, limits) {
@@ -70,9 +71,13 @@ export class Simulation {
   joints = home.slice()
   planner = new Planner(this.limits)
 
+  hold() {
+    this.planner.hold(this.joints)
+  }
+
   stop() {
     this.active = false
-    this.planner.hold(this.joints)
+    this.hold()
   }
 
   command(input) {
@@ -156,8 +161,9 @@ export class Session {
     this.expire(now)
     if (input.seq <= this.sequence) return this.record('ignored_sequence', this.timing(input, sent, now))
     this.sequence = input.seq
-    // Expiry revokes every outstanding tick, including one echoed in this packet.
-    if (!this.events.has(input.tick) || now - sent >= inputAge) {
+    // Recovery requires a neutral input echoing a tick issued after the hold.
+    const neutral = !input.action && !input.keys.length && !input.dx && !input.dy && !input.joint
+    if (!this.events.has(input.tick) || now - sent >= motionTimeout || (this.watchdog?.held && !neutral)) {
       if (input.action === 'acquire' && !this.controlling && this.notice !== expiryNotice && !this.device.notice) {
         this.notice = 'Acquire arrived too late. Select Acquire to retry.'
       }
@@ -218,7 +224,19 @@ export class Session {
       this.watchdog = null
       return
     }
-    if (now - this.watchdog.sent < inputAge) return
+    const age = now - this.watchdog.sent
+    if (age < motionTimeout) return
+
+    // Keep an acquired session through brief gaps, but never extend a gesture or a pending torque request.
+    if (this.device.active && age < controlTimeout) {
+      if (this.watchdog.held) return
+
+      this.watchdog.held = true
+      this.events.clear()
+      this.device.hold()
+      this.record('delay', { reason: 'network', ...this.timing(this.watchdog, this.watchdog.sent, now) })
+      return
+    }
 
     this.record('control_expired', this.timing(this.watchdog, this.watchdog.sent, now))
     this.stop(expiryNotice)
@@ -233,9 +251,10 @@ export class Session {
     const d = this.device
     const p = d.planner
     const tick = ++this.serial
-    for (const [id, sent] of this.events) if (now - sent >= inputAge) this.events.delete(id)
+    for (const [id, sent] of this.events) if (now - sent >= motionTimeout) this.events.delete(id)
     this.events.set(tick, now)
-    const fallback = d.active ? 'In control' : d.engaged ? 'Holding' : 'Torque off'
+    const inputHeld = !!(d.active && this.watchdog?.held)
+    const fallback = d.active && !inputHeld ? 'In control' : d.engaged ? 'Holding' : 'Torque off'
     const status = d.notice || this.notice || p.issue || fallback
 
     return {
@@ -247,6 +266,7 @@ export class Session {
       engaged: d.engaged,
       active: d.active,
       arming: !!d.arming,
+      inputHeld,
       signalExpired: status === expiryNotice,
       marked: !!p.mark,
       levelHorizon: p.levelHorizon,

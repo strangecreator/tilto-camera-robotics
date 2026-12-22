@@ -14,7 +14,11 @@ The desktop app receives a live camera and audio stream from the relay. The rend
 5. Choose **Stop** to halt and hold. **Unpair** gives up the operator slot while keeping the picture.
    **Leave** closes the call. A second operator can pair once the slot is free.
 
-A temporary video interruption pauses motion. Select **Acquire** again after the live image and telemetry return.
+With Receiver 0.1.19 and Board 0.1.12, an active operator keeps control through delays under 1,500 ms.
+After 500 ms the arm holds its position and clears the current movement. When control data resumes,
+press the key again or start a new gesture. At 1,500 ms the Board requires **Acquire** again.
+
+A video interruption still pauses motion. Select **Acquire** again after the live image and telemetry return.
 If Tilto Board disconnects, ask for its new **Control code** and choose **Pair arm** in the current call.
 The meeting code remains valid until the meeting ends. For connection issues see [meeting diagnostics](../docs/diagnostics.md).
 

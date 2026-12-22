@@ -530,6 +530,49 @@ async function checkArmPosition(page, moved) {
   else assert.deepEqual(pose.delta, ['0', '0', '0'])
 }
 
+async function checkControlGaps(page) {
+  const start = await page.evaluate(() => {
+    const socket = window.controlSocket
+    const deliver = socket.onmessage
+    socket.onmessage = event => {
+      if (!window.dropStates || JSON.parse(event.data).type !== 'state') deliver.call(socket, event)
+    }
+    window.dropStates = true
+    return window.sent.length
+  })
+
+  // Keep the picture live and interrupt each direction independently.
+  await pause(943)
+  assert(await page.locator('#returnHome').isDisabled())
+  assert(await page.locator('#stop').isEnabled())
+  assert(await page.locator('#enable').isHidden())
+  await page.evaluate(() => { window.dropStates = false })
+  await page.waitForSelector('#returnHome:enabled', { timeout: 3000 })
+
+  await page.evaluate(() => { window.dropInputs = true })
+  await page.keyboard.down('KeyW')
+  await page.waitForFunction(() => window.armFrame.inputHeld)
+  assert(await page.locator('#returnHome').isDisabled())
+  const resume = await page.evaluate(() => {
+    window.dropInputs = false
+    return window.sent.length
+  })
+  await page.waitForSelector('#returnHome:enabled', { timeout: 3000 })
+  await page.waitForFunction(index => window.sent.length >= index + 3, resume)
+  await page.keyboard.up('KeyW')
+  assert(await page.evaluate(index => window.sent.slice(index).every(input => !input.action), start))
+  assert(await page.evaluate(index => window.sent.slice(index).every(input => !input.keys.length), resume))
+
+  await page.evaluate(() => { window.dropInputs = true })
+  await page.waitForFunction(() => window.armFrame.signalExpired, null, { timeout: 3000 })
+  await page.evaluate(() => { window.dropInputs = false })
+  assert(await page.locator('#returnHome').isDisabled())
+  assert.equal(await page.locator('#torque').getAttribute('aria-checked'), 'true')
+  await page.locator('#enable').click()
+  await page.waitForSelector('#returnHome:enabled')
+  console.log('PASS short control gaps recover without replay and long gaps require Acquire')
+}
+
 async function exercise(page, invite, phone, server, control) {
   page.setDefaultTimeout(10000)
   await page.waitForLoadState('load')
@@ -570,6 +613,7 @@ async function exercise(page, invite, phone, server, control) {
       if (packet.type === 'input') {
         window.sent.push(packet)
         window.controlSocket = this
+        if (window.dropInputs && !packet.action) return
       }
       send.call(this, data)
     }
@@ -617,6 +661,7 @@ async function exercise(page, invite, phone, server, control) {
   await page.waitForFunction(() => document.querySelector('#torque').getAttribute('aria-checked') === 'true')
 
   await checkOrbit(page)
+  await checkControlGaps(page)
   await checkArmPosition(page, false)
   const before = await page.locator('#location').textContent()
 

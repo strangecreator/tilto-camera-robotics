@@ -72,7 +72,7 @@ test('malformed, mixed and stale input never arms the simulated device', () => {
   assert.equal(d.engaged, 6)
 })
 
-test('an expired heartbeat and a departed operator stop motion while six motors hold', () => {
+test('a short input gap holds position and a departing operator immediately loses control', () => {
   const { s, d, send } = rig()
   const unauthorised = send({ keys: ['KeyW'] })
   assert.deepEqual(unauthorised.joints, home)
@@ -86,17 +86,82 @@ test('an expired heartbeat and a departed operator stop motion while six motors 
   assert.ok(before.delta[1] > 2)
 
   s.advance(800, 0.04)
-  assert.equal(d.active, false)
+  const held = s.report(800)
+  assert.equal(held.active, true)
+  assert.equal(held.inputHeld, true)
+  assert.equal(held.moving, false)
   assert.equal(d.engaged, 6)
   assert.deepEqual(d.joints, before.joints)
-  s.receive({ type: 'input', tick: before.tick, seq: 20, action: 'acquire' }, 801)
-  assert.equal(d.active, false)
+
   s.receive({ type: 'presence', online: false }, 802)
   assert.equal(d.planner.mark, null)
   s.receive({ type: 'presence', online: true }, 803)
+  s.receive({ type: 'input', tick: held.tick, seq: 20, action: 'acquire' }, 804)
   assert.equal(d.active, false)
   assert.equal(d.engaged, 6)
   assert.equal(s.report(804).moving, false)
+})
+
+test('only a fresh neutral heartbeat unlocks motion during recovery and cancelled routes stay cancelled', () => {
+  const { s, d, send } = rig()
+  send({ action: 'acquire' })
+  send({ action: 'turn', turn: 720 })
+  s.advance(539, 0.04)
+  const moving = s.report(539)
+  assert.equal(moving.moving, true)
+
+  s.advance(540, 0.01)
+  const held = s.report(540)
+  assert.equal(held.inputHeld, true)
+  assert.equal(held.moving, false)
+  assert.deepEqual(held.joints, moving.joints)
+
+  let seq = 2
+  const echo = (now, tick, payload = {}) => s.receive({ type: 'input', seq: seq++, tick, ...payload }, now)
+  echo(541, moving.tick)
+  assert.equal(s.report(541).inputHeld, true)
+
+  for (const payload of [{ keys: ['KeyW'] }, { dx: 4 }, { dy: 2 }, { joint: [0, 10] }, { action: 'reset' }]) {
+    echo(550, held.tick, payload)
+    assert.equal(s.report(550).inputHeld, true)
+  }
+
+  echo(1040, held.tick)
+  assert.equal(s.report(1040).inputHeld, true)
+  s.advance(1500, 0.04)
+  assert.deepEqual(d.joints, held.joints)
+
+  // The original turn's tick was sent at 40 ms. A heartbeat at age 1499 ms still recovers control.
+  echo(1539, s.report(1500).tick)
+  s.advance(1540, 0.04)
+  const recovered = s.report(1540)
+  assert.equal(recovered.active, true)
+  assert.equal(recovered.inputHeld, false)
+  assert.equal(recovered.moving, false)
+  assert.deepEqual(recovered.joints, held.joints)
+
+  echo(1550, recovered.tick, { keys: ['KeyD'] })
+  s.advance(1590, 0.04)
+  assert.notDeepEqual(d.joints, held.joints)
+})
+
+test('Stop takes priority during recovery and revokes even fresh ticks', () => {
+  const { s, send } = rig()
+  const initial = send({ action: 'acquire' })
+  s.advance(500, 0.02)
+  const held = s.report(500)
+  assert.equal(held.inputHeld, true)
+
+  s.receive({ type: 'input', action: 'stop', seq: 0, tick: initial.tick }, 501)
+  assert.equal(s.report(501).status, 'Stopped')
+  s.receive({ type: 'input', action: 'acquire', seq: 1, tick: held.tick }, 502)
+  assert.equal(s.report(502).active, false)
+  s.advance(1600, 0.02)
+  const stopped = s.report(1600)
+  assert.equal(stopped.active, false)
+  assert.equal(stopped.inputHeld, false)
+  assert.equal(stopped.signalExpired, false)
+  assert.equal(stopped.engaged, 6)
 })
 
 test('idle heartbeats before Acquire, after Stop and after release never start a watchdog', () => {
@@ -106,19 +171,19 @@ test('idle heartbeats before Acquire, after Stop and after release never start a
   const send = (now, action = '') => s.receive({ type: 'input', seq: ++seq, tick: s.report(now).tick, action }, now)
   const idle = (now, expected) => {
     send(now)
-    s.advance(now + 600, 0.02)
-    const state = s.report(now + 600)
+    s.advance(now + 1600, 0.02)
+    const state = s.report(now + 1600)
     assert.equal(state.status, expected)
     assert.equal(state.signalExpired, false)
     assert.equal(state.active, false)
   }
 
   idle(10, 'Holding')
-  send(650, 'acquire')
-  send(700, 'stop')
-  idle(750, 'Stopped')
-  send(1400, 'release')
-  idle(1450, 'Torque off')
+  send(1650, 'acquire')
+  send(1700, 'stop')
+  idle(1750, 'Stopped')
+  send(3400, 'release')
+  idle(3450, 'Torque off')
 })
 
 test('expiry revokes outstanding ticks and logs timing without retaining untrusted fields', () => {
@@ -131,10 +196,25 @@ test('expiry revokes outstanding ticks and logs timing without retaining untrust
   s.advance(529, 0.02)
   const live = s.report(529)
   assert.equal(live.active, true)
+  assert.equal(live.inputHeld, false)
 
-  // The new tick is fresh but predates the stop at the exact 500 ms deadline.
+  // A packet arriving before the next timer tick must still trigger the hold.
   s.receive({ ...input, seq: 2, tick: live.tick, action: 'reset' }, 530)
-  const expired = s.report(531)
+  const held = s.report(531)
+  assert.equal(held.inputHeld, true)
+  assert.equal(held.active, true)
+  assert.equal(held.signalExpired, false)
+  assert.equal(held.moving, false)
+  s.advance(900, 0.02)
+  s.advance(1529, 0.02)
+  const last = s.report(1529)
+  assert.equal(last.active, true)
+  assert.equal(last.inputHeld, true)
+  assert.equal(events.filter((row) => row.event === 'delay' && row.reason === 'network').length, 1)
+
+  // Even a fresh heartbeat at exactly 1500 ms must lose to the expiry.
+  s.receive({ type: 'input', seq: 3, tick: last.tick }, 1530)
+  const expired = s.report(1531)
   assert.equal(expired.signalExpired, true)
   assert.equal(expired.active, false)
   assert.equal(expired.engaged, 6)
@@ -145,21 +225,21 @@ test('expiry revokes outstanding ticks and logs timing without retaining untrust
       seq: 1,
       tick,
       action: 'acquire',
-      age: 500,
-      gap: 410,
+      age: 1500,
+      gap: 1410,
       arming: false,
       active: true
     }
   )
   assert.deepEqual(
-    events.find((row) => row.event === 'expired_input'),
+    events.find((row) => row.event === 'expired_input' && row.seq === 3),
     {
       event: 'expired_input',
-      seq: 2,
-      tick: live.tick,
-      action: 'reset',
+      seq: 3,
+      tick: last.tick,
+      action: '',
       age: 1,
-      gap: 410,
+      gap: 1410,
       arming: false,
       active: false
     }
@@ -167,20 +247,20 @@ test('expiry revokes outstanding ticks and logs timing without retaining untrust
   assert.ok(!JSON.stringify(events).includes(input.token))
 
   // An echoed Stop must still revoke outstanding observations and preserve the explanation.
-  s.receive({ ...input, action: 'stop' }, 535)
-  s.receive({ ...input, seq: 3, tick: expired.tick }, 540)
-  assert.equal(s.report(540).status, expired.status)
-  s.receive({ ...input, seq: 4, tick: s.report(550).tick, action: '', keys: ['KeyW'] }, 551)
-  s.advance(1100, 0.02)
-  const still = s.report(1100)
+  s.receive({ ...input, action: 'stop' }, 1535)
+  s.receive({ ...input, seq: 4, tick: expired.tick }, 1540)
+  assert.equal(s.report(1540).status, expired.status)
+  s.receive({ ...input, seq: 5, tick: s.report(1550).tick, action: '', keys: ['KeyW'] }, 1551)
+  s.advance(3100, 0.02)
+  const still = s.report(3100)
   assert.equal(still.active, false)
   assert.deepEqual(still.joints, home)
   assert.equal(still.signalExpired, true)
   assert.equal(events.filter((row) => row.event === 'control_expired').length, 1)
 
-  s.receive({ ...input, seq: 5, tick: still.tick }, 1101)
-  assert.equal(s.report(1102).active, true)
-  assert.equal(s.report(1103).signalExpired, false)
+  s.receive({ ...input, seq: 6, tick: still.tick }, 3101)
+  assert.equal(s.report(3102).active, true)
+  assert.equal(s.report(3103).signalExpired, false)
 })
 
 test('A, D, W, S, lift, roll, drag and Look use the physical camera axes', () => {
