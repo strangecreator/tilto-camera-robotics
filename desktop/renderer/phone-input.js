@@ -6,7 +6,7 @@ const opposite = {
 }
 
 // Turning the phone around its up axis reverses forward and right. Lift and pan keep their axes.
-export function phoneInput(keys, dx, dy, flipped) {
+export function phoneInput(keys, dx, dy, flipped, look = false) {
   if (!flipped) return { keys: [...keys], dx, dy }
 
   const lift = keys.has('ShiftLeft') || keys.has('ShiftRight')
@@ -15,5 +15,6 @@ export function phoneInput(keys, dx, dy, flipped) {
     return opposite[key] ?? key
   })
 
-  return { keys: mapped, dx, dy: dy ? -dy : 0 }
+  // Look aims directly. Only dragging the picture needs the flipped vertical mouse mapping.
+  return { keys: mapped, dx, dy: !look && dy ? -dy : dy }
 }

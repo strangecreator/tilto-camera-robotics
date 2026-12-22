@@ -417,6 +417,43 @@ async function checkHorizonSwitch(page, home) {
   await page.waitForFunction(old => document.querySelector('#location').textContent === old, home)
 }
 
+async function checkFlippedLook(page) {
+  // Simulate pointer capture without taking over the desktop pointer.
+  await page.evaluate(() => {
+    const stage = document.querySelector('#stage')
+    stage.requestPointerLock = async () => {
+      Object.defineProperty(document, 'pointerLockElement', { value: stage, configurable: true })
+      document.dispatchEvent(new Event('pointerlockchange'))
+    }
+  })
+
+  await page.locator('#look').click()
+  await page.waitForSelector('#look[aria-pressed="true"]')
+
+  for (const dy of [-40, 80]) {
+    const start = await page.evaluate(movementY => {
+      const state = { tilt: window.armFrame.tilt, count: window.sent.length }
+      document.dispatchEvent(new MouseEvent('mousemove', { movementY }))
+      return state
+    }, dy)
+
+    await page.waitForFunction(({ count }) => window.sent.slice(count).some(input => input.look && input.dy), start)
+    const input = await page.evaluate(n => window.sent.slice(n).find(input => input.look && input.dy), start.count)
+    assert.equal(Math.sign(input.dy), Math.sign(dy))
+    await page.waitForFunction(({ tilt, dy }) => (tilt - window.armFrame.tilt) * Math.sign(dy) > 1, { ...start, dy })
+  }
+
+  await page.evaluate(() => {
+    delete document.querySelector('#stage').requestPointerLock
+    delete document.pointerLockElement
+    document.dispatchEvent(new Event('pointerlockchange'))
+  })
+  await page.waitForFunction(() => !window.armFrame.active)
+  await page.locator('#enable').click()
+  await page.waitForSelector('#returnHome:enabled')
+  console.log('PASS flipped Look aims up and down and releases control on pointer unlock')
+}
+
 async function checkFlippedPhone(page, home) {
   const flip = page.getByRole('switch', { name: 'Flipped phone' })
   await flip.click()
@@ -448,6 +485,7 @@ async function checkFlippedPhone(page, home) {
   await page.mouse.move(startX + 8, startY + 6)
   await page.mouse.up()
   await page.waitForFunction(n => window.sent.slice(n).some(input => input.dx > 0 && input.dy < 0), end)
+  await checkFlippedLook(page)
   await flip.click()
   await page.locator('#returnHome').click()
   await page.waitForFunction(old => document.querySelector('#location').textContent === old, home)

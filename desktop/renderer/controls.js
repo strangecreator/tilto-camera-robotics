@@ -72,7 +72,8 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     for (const group of held.values()) for (const key of group.split(' ')) keys.add(key)
     if (leveling()) for (const key of rollKeys) keys.delete(key)
     const idle = action || joint || !active()
-    const input = idle ? { keys: [], dx: 0, dy: 0 } : phoneInput(keys, dx, dy, settings.flippedPhone)
+    const look = looking()
+    const input = idle ? { keys: [], dx: 0, dy: 0 } : phoneInput(keys, dx, dy, settings.flippedPhone, look)
 
     socket.send(
       JSON.stringify({
@@ -82,7 +83,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
         keys: input.keys,
         dx: clamp(input.dx, -8192, 8192),
         dy: clamp(input.dy, -8192, 8192),
-        look: looking(),
+        look,
         speed: clamp(settings.speed, 0.1, 1),
         smooth: true,
         path: 'best',

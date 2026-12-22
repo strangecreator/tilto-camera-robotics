@@ -5,6 +5,7 @@ const switches = document.querySelectorAll('[data-os]')
 const problem = one('.problem')
 const notes = {
   receiver: {
+    '0.1.17': 'Corrected vertical aiming in Look with Flipped phone on',
     '0.1.16': 'Auto roll correction and a collapsible control panel',
     '0.1.15': 'Automatic retry for interrupted update checks',
     '0.1.14': 'New meeting server address and flipped phone controls',
