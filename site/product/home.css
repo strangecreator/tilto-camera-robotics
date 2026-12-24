@@ -643,6 +643,8 @@ figcaption p {
   color: #d3f8ec;
   text-shadow: 0 1px 5px #031c20;
   font-variant-numeric: tabular-nums;
+  -webkit-user-select: none;
+  user-select: none;
 }
 .sequence:has([data-pose='reach'][aria-pressed='true']) #pose-reading {
   top: 77%;
