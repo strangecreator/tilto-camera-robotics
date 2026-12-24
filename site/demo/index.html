@@ -10,11 +10,12 @@
     />
     <title>Receiver demo · TILTO Camera Robotics</title>
     <link rel="icon" type="image/png" sizes="32x32" href="/shared/brand/tilto-32.png" />
-    <link rel="stylesheet" href="demo.css?v=2" />
+    <link rel="stylesheet" href="demo.css?v=3" />
     <link rel="stylesheet" href="/language.css" />
-    <script type="module" src="demo.js?v=2"></script>
+    <script type="module" src="demo.js?v=3"></script>
   </head>
   <body>
+    <div id="armLeft" hidden></div>
     <main id="stage" aria-label="Simulated phone camera">
       <canvas id="room" aria-label="Drag to aim the camera. Scroll to zoom."></canvas>
       <div id="hud" hidden>
@@ -23,6 +24,7 @@
           <span id="magnification"></span>
         </div>
         <div id="limit" role="status"></div>
+        <div id="mouseHint" hidden>Press Esc to release the mouse</div>
         <div class="cross"></div>
         <div id="heightScale" class="vertical"><b></b></div>
         <div id="pitchScale" class="vertical"><b></b></div>
@@ -71,6 +73,9 @@
               <path class="slash" d="M3 3l18 18" />
             </svg>
           </button>
+          <button id="moveArmView" aria-label="Move 3D view to left panel" title="Move 3D view to left panel" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12H3m8-8-8 8 8 8" /></svg>
+          </button>
         </div>
         <div id="assembly">
           <div class="orbit">
@@ -80,12 +85,11 @@
               title="Drag to rotate. Double-click to reset."
               aria-label="Arm and phone. Drag to rotate."
             ></canvas>
-            <button id="recenter" aria-label="Reset model view" title="Reset model view">
-              <svg viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5" />
-                <circle cx="12" cy="12" r="3" />
-              </svg>
-            </button>
+            <div class="orbit-controls">
+              <button id="recenter" title="Reset model view" hidden>Reset view</button>
+              <button id="zoomOut" aria-label="Zoom out on the model" title="Zoom out on the model">−</button>
+              <button id="zoomIn" aria-label="Zoom in on the model" title="Zoom in on the model">+</button>
+            </div>
           </div>
           <div id="readings">
             <span>ΔX <b id="x"></b></span>
@@ -98,6 +102,7 @@
       <section id="motion">
         <div class="row">
           <h2>Motion</h2>
+          <button id="look" aria-pressed="false" title="Aim with the mouse. Press Esc to release.">Mouse</button>
           <button id="home" title="Return to start (R)" aria-keyshortcuts="R">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 9a7 7 0 1 1 1.6 5.6M3 3v6h6" /></svg>
             Return to start

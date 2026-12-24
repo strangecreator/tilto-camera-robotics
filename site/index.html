@@ -24,9 +24,9 @@
     <link rel="apple-touch-icon" href="/shared/brand/tilto-symbol.png?v=crystal" />
     <link rel="manifest" href="/meetings/manifest.json?v=crystal" />
     <link rel="preload" as="font" href="/product/dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/product/home.css?v=rotation" />
+    <link rel="stylesheet" href="/product/home.css?v=studio" />
     <link rel="stylesheet" href="/language.css" />
-    <script type="module" src="/product/home.js?v=rotation"></script>
+    <script type="module" src="/product/home.js?v=studio"></script>
   </head>
   <body>
     <svg class="icons" aria-hidden="true" width="0" height="0">
@@ -39,7 +39,10 @@
         <symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" /></symbol>
         <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></symbol>
         <symbol id="menu" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18" /></symbol>
-        <symbol id="reset" viewBox="0 0 24 24"><path d="M3 4v6h6M3.3 10a9 9 0 1 1 1.5 7" /></symbol>
+        <symbol id="reset" viewBox="0 0 24 24">
+          <path d="M3 8V4a1 1 0 0 1 1-1h4m8 0h4a1 1 0 0 1 1 1v4m0 8v4a1 1 0 0 1-1 1h-4M8 21H4a1 1 0 0 1-1-1v-4" />
+          <circle cx="12" cy="12" r="4" />
+        </symbol>
       </defs>
     </svg>
     <a class="skip" href="#main">Skip to product</a>
@@ -77,7 +80,7 @@
             Steer a phone camera from the other end of a video call.
             <span class="endings">
               <span>See what you want, from the angle you choose.</span>
-              <button type="button" id="cycle" aria-label="Pause changing text" hidden></button>
+              <span id="cycle" aria-hidden="true" hidden></span>
             </span>
           </p>
           <div class="actions">
@@ -106,8 +109,8 @@
               id="product"
               src="/product/pearl.webp"
               alt="TILTO camera arm in Pearl White holding a smartphone"
-              width="1440"
-              height="1440"
+              width="1152"
+              height="1152"
               fetchpriority="high"
             />
             <div class="dial" aria-hidden="true"></div>
@@ -146,7 +149,7 @@
               </a>
               <figcaption>
                 <h3>Phone mount</h3>
-                <p>The head turns independently, so you can follow a conversation while the arm stays put.</p>
+                <p>The head rotates continuously in either direction. Stop at any angle.</p>
               </figcaption>
             </figure>
             <figure>
@@ -162,7 +165,7 @@
               </a>
               <figcaption>
                 <h3>Articulated arm</h3>
-                <p>The shoulder and elbow lift the lens for a conversation or lower it for a close-up.</p>
+                <p>The shoulder and elbow raise and lower the lens from about 15 to 47 cm above the table.</p>
               </figcaption>
             </figure>
             <figure>
@@ -178,7 +181,7 @@
               </a>
               <figcaption>
                 <h3>Rotating base</h3>
-                <p>Swing the arm to the side for a clear view past objects on the desk.</p>
+                <p>The arm’s first degree of freedom is horizontal rotation.</p>
               </figcaption>
             </figure>
           </div>
@@ -195,9 +198,10 @@
           />
           <div class="poses" role="group" aria-label="Preview a camera position" hidden>
             <button data-pose="upright" aria-pressed="true">Upright</button>
-            <button data-pose="reach" aria-pressed="false">Reach</button>
+            <button data-pose="reach" aria-pressed="false">Full reach</button>
             <button data-pose="overhead" aria-pressed="false">Overhead</button>
           </div>
+          <span id="pose-reading" aria-live="polite">Lens height · 44 cm</span>
         </div>
         <div class="controls">
           <p class="eyebrow">Tilto Receiver</p>
@@ -209,8 +213,8 @@
             <img
               src="/product/receiver.webp"
               alt="The view of a library and the arm controls in Tilto Receiver"
-              width="1280"
-              height="720"
+              width="1376"
+              height="862"
               loading="lazy"
             />
           </a>
@@ -221,29 +225,92 @@
       </section>
     </main>
     <footer class="frame">
-      <a href="#overview">© TILTO Camera Robotics</a>
+      <a href="#overview">© TILTO Camera Robotics 2026</a>
       <nav aria-label="Footer">
         <a href="/meetings/">Meetings</a><a href="/demo/">Try Receiver</a><a href="/downloads/">Downloads</a>
       </nav>
     </footer>
-    <dialog id="media" aria-label="TILTO film">
+    <dialog id="media">
       <form method="dialog">
         <button class="dismiss" aria-label="Close">
           <svg aria-hidden="true"><use href="#close" /></svg>
         </button>
       </form>
-      <video
-        controls
-        playsinline
-        preload="none"
-        aria-label="TILTO springs onto the letter I in its name and turns to take a photo."
-      >
-        <source src="/product/tilto.mp4" type="video/mp4" />
-        <track kind="captions" label="English" src="/product/film.vtt" srclang="en" />
-        <track kind="captions" label="Русский" src="/product/film.ru.vtt" srclang="ru" />
-      </video>
-      <img alt="" hidden />
+      <img alt="" />
     </dialog>
+    <dialog id="film" aria-label="TILTO film">
+      <form method="dialog">
+        <button class="dismiss" aria-label="Close">
+          <svg aria-hidden="true"><use href="#close" /></svg>
+        </button>
+      </form>
+    </dialog>
+    <template id="film-player">
+      <media-i18n>
+        <video-player>
+          <media-container>
+            <video playsinline src="/product/tilto.mp4">
+              <track kind="captions" label="English" src="/product/film.vtt" srclang="en" />
+              <track kind="captions" label="Русский" src="/product/film.ru.vtt" srclang="ru" />
+            </video>
+            <media-controls>
+              <media-controls-content>
+                <media-controls-group>
+                  <media-play-button>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path class="play" d="M7 4 20 12 7 20Z" />
+                      <path class="pause" d="M8.5 5.5v13m7-13v13" />
+                    </svg>
+                  </media-play-button>
+                  <media-time type="current"></media-time>
+                  <media-time-slider>
+                    <media-slider-track>
+                      <media-slider-buffer></media-slider-buffer>
+                      <media-slider-fill></media-slider-fill>
+                    </media-slider-track>
+                    <media-slider-thumb></media-slider-thumb>
+                  </media-time-slider>
+                  <media-time type="duration"></media-time>
+                  <media-mute-button>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M3 9h4l5-4v14l-5-4H3Z" />
+                      <path class="sound" d="M15.5 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13" />
+                      <path class="silent" d="m16 10 5 5m0-5-5 5" />
+                    </svg>
+                  </media-mute-button>
+                  <media-volume-slider>
+                    <media-slider-track><media-slider-fill></media-slider-fill></media-slider-track>
+                    <media-slider-thumb></media-slider-thumb>
+                  </media-volume-slider>
+                  <media-captions-button>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="2" y="5" width="20" height="14" rx="3" />
+                      <path d="M5.5 11h3m3 0h7m-13 4h7m3 0h3" />
+                    </svg>
+                  </media-captions-button>
+                  <media-fullscreen-button>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path class="expand" d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6" />
+                      <path class="shrink" d="M10 4v6H4m16 0h-6V4M4 14h6v6m4 0v-6h6" />
+                    </svg>
+                  </media-fullscreen-button>
+                </media-controls-group>
+              </media-controls-content>
+            </media-controls>
+            <media-gesture type="tap" pointer="mouse" action="togglePaused"></media-gesture>
+            <media-gesture type="doubletap" pointer="mouse" action="toggleFullscreen"></media-gesture>
+            <media-gesture type="tap" pointer="touch" action="toggleControls"></media-gesture>
+            <media-hotkey keys="Space" action="togglePaused"></media-hotkey>
+            <media-hotkey keys="m" action="toggleMuted"></media-hotkey>
+            <media-hotkey keys="c" action="toggleSubtitles"></media-hotkey>
+            <media-hotkey keys="f" action="toggleFullscreen"></media-hotkey>
+            <media-hotkey keys="ArrowLeft" action="seekStep" value="-3"></media-hotkey>
+            <media-hotkey keys="ArrowRight" action="seekStep" value="3"></media-hotkey>
+            <media-status-announcer></media-status-announcer>
+          </media-container>
+        </video-player>
+      </media-i18n>
+    </template>
     <dialog id="viewer" aria-label="Explore TILTO in 3D">
       <form method="dialog">
         <button class="dismiss" aria-label="Close 3D view">
@@ -268,7 +335,7 @@
           <button aria-label="Zoom in" data-tool="in">
             <svg aria-hidden="true"><use href="#plus" /></svg>
           </button>
-          <button aria-label="Reset view" data-tool="reset">
+          <button aria-label="Reset view" title="Reset view" data-tool="reset">
             <svg aria-hidden="true"><use href="#reset" /></svg>
           </button>
         </div>

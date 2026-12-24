@@ -16,7 +16,10 @@ const motion = createMotion()
 const canvas = el('room')
 const showArm = preview(el('armModel'), el('recenter'))
 const held = new Map()
+const taps = new Map()
 const keys = new Map()
+const captured = () => document.pointerLockElement === canvas
+const looking = () => captured() || hoverAim
 
 let tenths = fixed(1)
 let hundredths = fixed(2)
@@ -27,8 +30,10 @@ let drag
 let room
 let frame
 let previous
-let pan = 0,
-  tilt = 0
+let dx = 0
+let dy = 0
+let hoverAim = false
+let requestingMouse = false
 
 function ticks(id, count) {
   return Array.from({ length: count }, () => {
@@ -75,15 +80,25 @@ function update() {
 
 function remove(key) {
   const button = held.get(key)
+
+  if (!button) return
+
+  if (frame) advance(performance.now())
+
   held.delete(key)
+
   if (![...held.values()].includes(button)) button?.classList.remove('pressed')
 }
 
 function changeLift(shift) {
   for (const key of ['KeyW', 'KeyS']) {
     if (!held.has(key)) continue
+
     const button = keys.get(shift ? 'Shift' + key : key)
+
     if (held.get(key) === button) continue
+
+    taps.delete(held.get(key))
     remove(key)
     held.set(key, button)
     button.classList.add('pressed')
@@ -91,64 +106,81 @@ function changeLift(shift) {
 }
 
 function stop() {
-  for (const key of held.keys()) remove(key)
-  drag = null
-  pan = tilt = 0
   cancelAnimationFrame(frame)
   frame = 0
+
+  for (const key of held.keys()) remove(key)
+
+  taps.clear()
+  motion.hold()
+  drag = null
+  dx = dy = 0
+  document.body.dataset.moving = 'false'
 }
 
 function reset() {
   stop()
-  pose = motion.reset()
-  zoom = 1
+  apply({ action: 'reset' }, 0)
   update()
+
+  if (motion.moving()) schedule()
 }
 
 function apply(input, dt) {
   zoom = clamp(zoom * Math.exp((input.zoom || 0) * dt), 1, 4)
   pose = motion.step({ ...input, autoRoll, speed: Number(el('speed').value) }, dt)
-  update()
 }
 
-// Consume drag distances in degrees at the same maximum rates as the Board.
-function tick(now) {
+// Integrate key transitions on their actual timestamps. A short tap still gets one 50 ms command.
+function advance(now) {
+  previous = Math.max(previous, now - 500)
+
+  while (previous < now) {
+    let end = now
+
+    for (const [button, until] of taps) {
+      if (previous >= until) taps.delete(button)
+      else end = Math.min(end, until)
+    }
+
+    const input = { dx, dy, look: looking() }
+    dx = dy = 0
+
+    for (const button of new Set([...held.values(), ...taps.keys()])) {
+      const { axis, direction } = button.dataset
+      input[axis] = (input[axis] || 0) + Number(direction)
+    }
+
+    apply(input, (end - previous) / 1000)
+    previous = end
+  }
+}
+
+function tick() {
   frame = 0
-  if (!held.size && Math.abs(pan) + Math.abs(tilt) < 0.01) return
-  const dt = clamp((now - previous) / 1000, 1 / 240, 0.1)
-  previous = now
-  const input = {}
-  for (const button of new Set(held.values())) {
-    const { axis, direction } = button.dataset
-    input[axis] = (input[axis] || 0) + Number(direction)
-  }
-  const elapsed = dt * Number(el('speed').value)
-  if (pan) {
-    input.pan = clamp(pan / (39 * elapsed), -1, 1)
-    pan -= input.pan * 39 * elapsed
-  }
-  if (tilt) {
-    input.tilt = clamp(tilt / (29 * elapsed), -1, 1)
-    tilt -= input.tilt * 29 * elapsed
-  }
-  apply(input, dt)
-  frame = held.size || Math.abs(pan) + Math.abs(tilt) > 0.01 ? requestAnimationFrame(tick) : 0
+  advance(performance.now())
+  update()
+
+  if (held.size || taps.size || dx || dy || motion.moving()) frame = requestAnimationFrame(tick)
+  else document.body.dataset.moving = 'false'
 }
 
 function schedule() {
   if (frame) return
+
+  document.body.dataset.moving = 'true'
   previous = performance.now()
   frame = requestAnimationFrame(tick)
 }
 
 function start(key, button) {
   if (!button || button.disabled || held.has(key)) return
-  held.set(key, button)
-  button.classList.add('pressed')
 
-  // Give taps a small visible step even when release comes before the next frame.
-  const { axis, direction } = button.dataset
-  apply({ [axis]: Number(direction) }, 0.05)
+  if (frame) advance(performance.now())
+
+  held.set(key, button)
+  taps.set(button, performance.now() + 50)
+  button.classList.add('pressed')
   schedule()
 }
 
@@ -211,7 +243,7 @@ window.addEventListener('keydown', (event) => {
 
   const code = event.code
 
-  if (code === 'Escape') return stop()
+  if (code === 'Escape') return releaseMouse()
   if (event.key === 'Shift') return changeLift(true)
   if (event.target.matches('input') && code.startsWith('Arrow')) return
   if (code === 'Space' && !event.target.matches('button,a')) {
@@ -229,8 +261,11 @@ window.addEventListener('keyup', (event) => {
   if (event.key === 'Shift') changeLift(event.shiftKey)
   remove(event.code)
 })
-window.addEventListener('blur', stop)
-document.addEventListener('visibilitychange', stop)
+window.addEventListener('blur', releaseMouse)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) releaseMouse()
+  else update()
+})
 window.addEventListener('pagehide', (event) => {
   stop()
   if (!event.persisted) room?.dispose()
@@ -240,15 +275,16 @@ window.addEventListener('pageshow', (event) => {
 })
 
 canvas.onpointerdown = (event) => {
-  if (event.button || !event.isPrimary) return
+  if (event.button || !event.isPrimary || looking()) return
+
   canvas.setPointerCapture(event.pointerId)
   drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
 }
 canvas.onpointermove = (event) => {
-  if (drag?.id !== event.pointerId) return
-  const factor = 65 / Math.max(canvas.clientWidth, canvas.clientHeight) / zoom
-  pan = clamp(pan + (drag.x - event.clientX) * factor, -9, 9)
-  tilt = clamp(tilt + (event.clientY - drag.y) * factor, -7, 7)
+  if (looking() || drag?.id !== event.pointerId) return
+
+  dx += (event.clientX - drag.x) / zoom
+  dy += (event.clientY - drag.y) / zoom
   drag.x = event.clientX
   drag.y = event.clientY
   schedule()
@@ -262,6 +298,59 @@ canvas.onwheel = (event) => {
   zoom = clamp(zoom * Math.exp(-event.deltaY * (event.deltaMode ? 0.04 : 0.002)), 1, 4)
   update()
 }
+
+function releaseMouse() {
+  stop()
+  requestingMouse = hoverAim = false
+
+  if (captured()) document.exitPointerLock()
+  else reflectMouse()
+}
+
+function reflectMouse() {
+  el('look').setAttribute('aria-pressed', String(looking()))
+  el('mouseHint').hidden = !looking()
+  setText(el('mouseHint'), hoverAim ? 'Move over the picture to aim. Press Esc to exit.' : 'Press Esc to release the mouse')
+}
+
+// Browsers without pointer lock can still aim hands-free inside the picture.
+function captureFailed() {
+  if (!requestingMouse || captured()) return
+
+  requestingMouse = false
+  hoverAim = true
+  reflectMouse()
+}
+
+el('look').onclick = async () => {
+  if (looking() || requestingMouse) return releaseMouse()
+
+  stop()
+  requestingMouse = true
+
+  try {
+    await canvas.requestPointerLock()
+  } catch {
+    captureFailed()
+  }
+}
+document.addEventListener('pointerlockerror', captureFailed)
+document.addEventListener('pointerlockchange', () => {
+  if (captured() && !requestingMouse) return document.exitPointerLock()
+
+  requestingMouse = hoverAim = false
+  reflectMouse()
+
+  if (!looking()) stop()
+})
+document.addEventListener('mousemove', (event) => {
+  if (!captured() && !(hoverAim && event.target === canvas)) return
+  if (!event.movementX && !event.movementY) return
+
+  dx += event.movementX / zoom
+  dy += event.movementY / zoom
+  schedule()
+})
 
 el('autoRoll').onclick = () => {
   stop()
@@ -287,18 +376,46 @@ showSpeed()
 el('speed').oninput = showSpeed
 el('home').onclick = reset
 
+const wide = matchMedia('(min-width: 930px) and (min-height: 480px)')
+const left = el('armLeft')
+const move = el('moveArmView')
+let dockLeft = false
+
+function place() {
+  const visible = !el('assembly').hidden && wide.matches
+  move.hidden = !visible
+  left.hidden = !visible || !dockLeft
+
+  if (!left.hidden) left.append(el('arm'))
+  else if (left.contains(el('arm'))) el('motion').before(el('arm'))
+
+  setLabel(move, left.hidden ? 'Move 3D view to left panel' : 'Move 3D view to right panel')
+}
+
+move.onclick = () => {
+  dockLeft = !dockLeft
+  place()
+  move.focus({ preventScroll: true })
+
+  if (left.hidden) el('arm').scrollIntoView({ block: 'nearest' })
+}
+wide.addEventListener('change', place)
+
 function setCollapsed(hidden) {
   el('assembly').hidden = hidden
   const button = el('visibility')
   button.setAttribute('aria-expanded', String(!hidden))
   setLabel(button, hidden ? 'Show 3D view' : 'Hide 3D view')
+  place()
 }
 
 el('visibility').onclick = () => {
   setCollapsed(!el('assembly').hidden)
-  if (!el('assembly').hidden) el('arm').scrollIntoView({ block: 'nearest' })
+  el('visibility').focus({ preventScroll: true })
+
+  if (left.hidden) el('arm').scrollIntoView({ block: 'nearest' })
 }
-if (getComputedStyle(el('arm')).order === '2') setCollapsed(true)
+setCollapsed(getComputedStyle(el('arm')).order === '2')
 
 function failed(message) {
   stop()

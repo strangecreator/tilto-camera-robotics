@@ -29,37 +29,31 @@ async function switchTo(page, language) {
 export async function checkHeadlineLoop(browser, server) {
   for (const reducedMotion of ['no-preference', 'reduce']) {
     const page = await browser.newPage({ reducedMotion, viewport: { width: 360, height: 780 } })
-    const button = page.locator('#cycle')
+    const cycle = page.locator('#cycle')
     const actions = page.locator('.intro .actions')
 
     try {
       await page.clock.install()
       await page.goto(server + '/?lang=en')
       await page.evaluate(() => document.fonts.ready)
-      await button.waitFor({ state: 'visible' })
+      await cycle.waitFor({ state: 'visible' })
 
       for (const [language, sentences] of Object.entries(endings)) {
         if (language === 'ru') await switchTo(page, language)
 
-        const pause = language === 'ru' ? 'Приостановить смену фраз' : 'Pause changing text'
-        const resume = language === 'ru' ? 'Возобновить смену фраз' : 'Resume changing text'
         const bounds = await actions.boundingBox()
-        assert.equal(await button.getAttribute('aria-label'), pause)
+        assert.equal(await cycle.evaluate(element => element.tabIndex), -1)
         assert.equal(await page.locator('#cycle > span').count(), sentences.length)
-        assert.equal(await button.innerText(), sentences[0])
+        assert.equal(await cycle.innerText(), sentences[0])
 
-        await button.click()
-        await page.clock.fastForward(10000)
-        assert.equal(await button.innerText(), sentences[0])
-        assert.equal(await button.getAttribute('aria-label'), resume)
-        await button.press('Enter')
-        assert.equal(await button.getAttribute('aria-label'), pause)
+        // Reading or selecting the sentence must not pause the five-second cycle.
+        await cycle.click()
 
         for (const sentence of [...sentences.slice(1), sentences[0]]) {
           await page.clock.fastForward(5000)
 
           // The browser's CSS timeline runs independently of the mocked JavaScript clock.
-          const animated = await button.evaluate(element => {
+          const animated = await cycle.evaluate(element => {
             const words = element.querySelectorAll(':scope > span > span')
             const moving = [...words].some(word => getComputedStyle(word).animationName !== 'none')
 
@@ -69,7 +63,7 @@ export async function checkHeadlineLoop(browser, server) {
           })
 
           assert.equal(animated, reducedMotion === 'no-preference')
-          assert.equal(await button.innerText(), sentence)
+          assert.equal(await cycle.innerText(), sentence)
           assert.deepEqual(await actions.boundingBox(), bounds)
         }
       }
@@ -79,6 +73,33 @@ export async function checkHeadlineLoop(browser, server) {
   }
 }
 
+async function checkFilmAndDetails(page, language) {
+  const video = page.locator('#film video')
+  const captions = page.locator('media-captions-button')
+  const photo = page.locator('#media')
+
+  assert.equal(await page.locator('video').count(), 0)
+  await page.locator('#watch').click()
+  await page.locator('media-play-button[role=button]').waitFor()
+  await page.waitForFunction(() => document.querySelector('#film video').currentTime > 0)
+  assert.equal(await video.getAttribute('controls'), null)
+  assert.equal(await video.locator('track').getAttribute('srclang'), language)
+  assert.equal(await captions.getAttribute('aria-label'), language === 'ru' ? 'Включить субтитры' : 'Enable captions')
+
+  await page.locator('media-play-button').click()
+  await page.waitForFunction(() => document.querySelector('#film video').paused)
+  await captions.click()
+  await page.waitForFunction(() => document.querySelector('#film video').textTracks[0].mode === 'showing')
+  await page.keyboard.press('Escape')
+  await video.waitFor({ state: 'detached' })
+
+  await page.locator('.details a').first().click()
+  await photo.locator('img').evaluate((image) => image.decode())
+  assert.equal(await photo.locator('button').count(), 1)
+  assert.equal(await page.locator('video, media-controls').count(), 0)
+  await photo.locator('.dismiss').click()
+}
+
 export async function checkSiteLanguage(browser, server) {
   await checkHeadlineLoop(browser, server)
   const page = await browser.newPage({ locale: 'ru-RU', viewport: { width: 360, height: 780 }, reducedMotion: 'reduce' })
@@ -86,6 +107,7 @@ export async function checkSiteLanguage(browser, server) {
   try {
     await page.goto(server + '/')
     assert.equal(await page.locator('html').getAttribute('lang'), 'ru')
+    await checkFilmAndDetails(page, 'ru')
     await page.locator('[data-color=clay]').click()
     await page.locator('.sequence img').scrollIntoViewIfNeeded()
     // Firefox schedules the lazy image request after scrolling into view.
@@ -93,6 +115,9 @@ export async function checkSiteLanguage(browser, server) {
     await page.locator('.sequence img').evaluate(image => image.decode())
     await page.locator('[data-pose=reach]').click()
     assert.equal(await page.locator('[data-pose=reach]').getAttribute('aria-pressed'), 'true')
+    assert.equal(await page.locator('.sequence img').getAttribute('src'), '/product/reach-clay.webp')
+    assert.equal(await page.locator('#pose-reading').innerText(), 'Вылет по горизонтали · 37 см')
+    assert.equal(await page.locator('.preview img').getAttribute('src'), '/product/receiver-ru-clay.webp')
 
     await page.locator('.language-toggle').focus()
     await page.keyboard.press('ArrowDown')
@@ -100,13 +125,16 @@ export async function checkSiteLanguage(browser, server) {
 
     assert.equal(await page.locator('html').getAttribute('lang'), 'en')
     assert.equal(await page.locator('.palette span').textContent(), 'Terracotta')
-    assert.match(await page.locator('.sequence img').getAttribute('alt'), /Reach/)
+    assert.match(await page.locator('.sequence img').getAttribute('alt'), /Full reach/)
+    assert.equal(await page.locator('#pose-reading').innerText(), 'Horizontal reach · 37 cm')
+    assert.equal(await page.locator('.preview img').getAttribute('src'), '/product/receiver-clay.webp')
     await page.locator('.language-toggle').click()
     await page.keyboard.press('Escape')
     assert(await page.locator('#languages').isHidden())
 
     assert(await page.locator('#cycle').isVisible())
     assert.match(await page.locator('.intro .lead').innerText(), /See what you want/)
+    await checkFilmAndDetails(page, 'en')
     await page.goto(server + '/?ln=ru&source=share#overview')
     assert.equal(await page.locator('html').getAttribute('lang'), 'ru')
     assert.equal(await page.evaluate(() => localStorage.getItem('tilto.language')), 'en')
@@ -138,6 +166,7 @@ export async function checkSiteLanguage(browser, server) {
     await page.locator('#autoRoll').click()
     await page.locator('[data-axis=forward]').last().click()
     await page.locator('#speed').fill('0.4')
+    await page.locator('body[data-moving=false]').waitFor()
     const position = await page.locator('#readings').allTextContents()
 
     await switchTo(page, 'en')

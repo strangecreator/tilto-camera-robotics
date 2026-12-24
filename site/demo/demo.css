@@ -28,13 +28,45 @@
   display: none !important;
 }
 body {
+  --panel-width: clamp(364px, 28vw, 432px);
   margin: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(364px, 28vw, 432px);
+  grid-template-columns: minmax(0, 1fr) var(--panel-width);
   height: 100vh;
   height: 100dvh;
   user-select: none;
   -webkit-user-select: none;
+}
+body:has(#armLeft:not([hidden])) {
+  grid-template-columns: clamp(256px, 25vw, 460px) minmax(0, 1fr) var(--panel-width);
+}
+#armLeft {
+  min-width: 0;
+  min-height: 0;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  padding-left: env(safe-area-inset-left);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+#armLeft #arm {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding-top: max(12px, env(safe-area-inset-top));
+  border-bottom: 0;
+}
+#armLeft #assembly {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+#armLeft .orbit {
+  flex: 1;
+  min-height: 0;
+}
+#armLeft #moveArmView svg {
+  transform: scaleX(-1);
 }
 
 header,
@@ -162,11 +194,11 @@ header {
 #arm {
   padding-top: 12px;
 }
-#arm:has([hidden]) {
+#arm:has(#assembly[hidden]) {
   padding-bottom: 12px;
 }
 #visibility,
-#recenter {
+#moveArmView {
   color: var(--mint);
   padding: 6px;
   border: none;
@@ -179,7 +211,7 @@ header {
 }
 .orbit {
   position: relative;
-  height: clamp(150px, calc(100dvh - 596px), 350px);
+  height: clamp(206px, calc(100dvh - 570px), 380px);
 }
 #grid {
   position: absolute;
@@ -189,11 +221,62 @@ header {
 #armModel {
   position: relative;
 }
-#recenter {
+.orbit-controls {
   position: absolute;
   right: 0;
   bottom: 0;
-  background: #172f2ad9;
+  display: flex;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: #10231fed;
+}
+.orbit-controls button {
+  font: 18px var(--mono);
+  padding: 3px 8px;
+  min-height: 30px;
+  min-width: 31px;
+  background: transparent;
+  color: var(--mint);
+  border: 0;
+  border-radius: 0;
+}
+.orbit-controls button:not([hidden]) ~ button {
+  border-left: 1px solid var(--line);
+}
+.orbit-controls button:first-of-type,
+#recenter[hidden] + button {
+  border-radius: 8px 0 0 8px;
+}
+.orbit-controls button:last-of-type {
+  border-radius: 0 8px 8px 0;
+}
+#recenter {
+  font: 550 12px 'DM Sans', system-ui, sans-serif;
+}
+#look[aria-pressed='true'] {
+  color: #0b2a22;
+  background: var(--mint);
+}
+@media (pointer: coarse) and (hover: none) {
+  #look {
+    display: none;
+  }
+  .orbit-controls button {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}
+@container (max-width: 332px) {
+  #motion .row:first-child {
+    gap: 5px;
+  }
+  #motion .row:first-child button {
+    font-size: 13px;
+    padding: 6px 8px;
+  }
+  #home svg {
+    display: none;
+  }
 }
 #readings {
   margin-top: 12px;
@@ -348,6 +431,16 @@ canvas:active {
   padding: 8px 12px;
   border-radius: 9px;
   background: #0c1515dc;
+}
+#mouseHint {
+  text-align: center;
+  font-size: 12px;
+  color: #effdf7;
+  margin: 12px auto;
+  max-width: 88%;
+}
+#limit:not(:empty) + #mouseHint {
+  display: none;
 }
 .cross {
   position: absolute;
@@ -519,7 +612,8 @@ canvas:active {
 }
 @media (min-width: 540px) and (max-height: 630px) and (orientation: landscape) {
   body {
-    grid-template-columns: minmax(0, 1fr) clamp(302px, 45vw, 336px);
+    --panel-width: clamp(302px, 45vw, 336px);
+    grid-template-columns: minmax(0, 1fr) var(--panel-width);
     grid-template-rows: minmax(0, 1fr);
   }
   aside {

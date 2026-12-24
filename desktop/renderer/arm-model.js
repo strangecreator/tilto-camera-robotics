@@ -18,13 +18,22 @@ function finishColor({ g, tag }) {
 }
 
 // Batch the original meshes by rigid frame, separating the reversible phone from the J6 clamp.
-async function readParts(signal) {
+async function readParts(signal, color) {
   // A fetch lets the compressed mesh be collected when decoding finishes.
   const response = await fetch(new URL('./model/arm.json', import.meta.url), { signal })
   if (!response.ok) throw new Error('Cannot open arm geometry')
   const { parts, data } = await response.json()
   signal.throwIfAborted()
-  const bytes = Uint8Array.fromBase64(data)
+  let bytes
+
+  if (Uint8Array.fromBase64) bytes = Uint8Array.fromBase64(data)
+  else {
+    const binary = atob(data)
+    bytes = new Uint8Array(binary.length)
+
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+  }
+
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
   const buffer = await new Response(stream).arrayBuffer()
   signal.throwIfAborted()
@@ -38,7 +47,7 @@ async function readParts(signal) {
     const indices = new Uint16Array(buffer, offset, count)
     offset += 2 * count
     const group = part.g === 'Phone' ? phoneGroup : part.a
-    batches[group].push({ vertices, indices, color: new T.Color(finishColor(part)) })
+    batches[group].push({ vertices, indices, color: new T.Color(color?.(part) ?? finishColor(part)) })
   }
   if (offset !== buffer.byteLength) throw new Error('Unexpected arm mesh length')
 
@@ -95,7 +104,7 @@ function fieldOfView(phone) {
   phone.add(new T.Line(ray, new T.LineBasicMaterial({ color: 0x98ffe1, transparent: true, opacity: 0.76 })))
 }
 
-export async function createModel(canvas, signal) {
+export async function createModel(canvas, signal, color) {
   const context = canvas.getContext('webgl2', { alpha: true, antialias: true, powerPreference: 'low-power' })
   if (!context) return null
   let dispose
@@ -103,7 +112,7 @@ export async function createModel(canvas, signal) {
     dispose?.()
     context.getExtension('WEBGL_lose_context')?.loseContext()
   }, { once: true })
-  const geometry = await readParts(signal)
+  const geometry = await readParts(signal, color)
   signal.throwIfAborted()
   const renderer = new T.WebGLRenderer({ canvas, context, alpha: true, antialias: true })
   const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 3000)

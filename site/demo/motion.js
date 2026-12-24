@@ -1,6 +1,6 @@
-import { home, armPose, createSolver } from './kinematics.js'
+import { Planner, armPose } from './kinematics.js'
 
-// Same limits and rates as the Board simulator. Only geometry and camera math run here.
+// Same joint travel as the Board simulator. No device or network connection is involved.
 const limits = [
   [-105, 105],
   [-104, 98],
@@ -9,56 +9,51 @@ const limits = [
   [-90, 90],
   [-Infinity, Infinity]
 ]
-const rates = { travel: 82, slide: 80, lift: 70, pan: 39, tilt: 29, roll: 36 }
+
+function commands({ forward, right, up, pan, tilt, roll }) {
+  const keys = []
+
+  if (up) keys.push('ShiftLeft')
+  if (up || forward) keys.push((up || forward) > 0 ? 'KeyW' : 'KeyS')
+  if (right) keys.push(right > 0 ? 'KeyD' : 'KeyA')
+  if (pan) keys.push(pan > 0 ? 'PanRight' : 'PanLeft')
+  if (tilt) keys.push(tilt > 0 ? 'TiltUp' : 'TiltDown')
+  if (roll) keys.push(roll > 0 ? 'ArrowLeft' : 'ArrowRight')
+
+  return keys
+}
 
 export function createMotion() {
-  const solver = createSolver(limits)
-  let q = home.slice()
-  let memory = {}
-  let lastAxes = ''
+  const planner = new Planner(limits)
+  let carry = 0
 
   function pose() {
-    return { ...armPose(q), ...solver.readouts(q), q: q.slice() }
-  }
+    const { q, issue } = planner
 
-  function reset() {
-    q = home.slice()
-    memory = {}
-    lastAxes = ''
-    return pose()
+    return { ...armPose(q), ...planner.model.readouts(q), q: q.slice(), issue }
   }
 
   function step(input, dt) {
-    const { forward = 0, right = 0, up = 0, pan = 0, tilt = 0, roll = 0, autoRoll = true, speed = 1 } = input
-    const scale = Math.max(1, Math.hypot(forward, right, up))
-    const axes = {
-      travel: forward / scale,
-      slide: right / scale,
-      lift: up / scale,
-      pan,
-      tilt,
-      roll: autoRoll ? 0 : roll
-    }
-    const seconds = Math.min(0.1, dt) * Math.max(0.1, Math.min(1, speed))
-    const steps = Math.ceil(seconds * 60)
-    const active = Object.keys(axes).filter((k) => Math.abs(axes[k]) > 1e-6)
-    const direction = active.map((k) => k + Math.sign(axes[k])).join() + autoRoll
+    const { action, dx = 0, dy = 0, look = false, autoRoll = true, speed = 1 } = input
+    planner.receive({ keys: commands(input), dx, dy, look, action, levelHorizon: autoRoll, speed: Math.max(0.1, Math.min(1, speed)) })
 
-    if (lastAxes !== direction) memory = {}
-    lastAxes = direction
-    if (!active.length || !(steps > 0)) return pose()
+    // Run the same 60 Hz clock as the Board. A short frame can otherwise be mistaken for a stalled move.
+    carry = (action ? 0 : carry) + dt * 60
+    const ticks = Math.floor(carry + 1e-8)
+    carry -= ticks
 
-    const interval = seconds / steps
-    const move = Object.fromEntries(
-      active.map((k) => [k, rates[k] * Math.max(-1, Math.min(1, axes[k])) * interval])
-    )
-    for (let i = 0; i < steps; i++) {
-      const result = solver.step(q, move, interval, memory, false, autoRoll)
-      if (result.why) return { ...pose(), issue: result.why }
-      q = result.q
-    }
+    for (let i = 0; i < ticks; i++) planner.step(1 / 60)
+
     return pose()
   }
 
-  return { pose, step, reset }
+  return {
+    pose,
+    step,
+    moving: () => planner.moving,
+    hold() {
+      carry = 0
+      planner.hold()
+    }
+  }
 }

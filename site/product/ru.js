@@ -30,8 +30,6 @@ export default {
   'anywhere.': 'ближе.',
   'Steer a phone camera from the other end of a video call.': 'Управляйте камерой собеседника во время видеозвонка.',
   'See what you want, from the angle you choose.': endings[0],
-  'Pause changing text': 'Приостановить смену фраз',
-  'Resume changing text': 'Возобновить смену фраз',
   'Explore in 3D': 'Смотреть в 3D',
   'Watch film': 'Видео',
   'Rotate the camera arm in 3D': 'Вращать манипулятор в 3D',
@@ -47,23 +45,25 @@ export default {
   'Enlarge the phone mount': 'Увеличить фото держателя',
   'The phone clamp and rotating head in Pearl White': 'Держатель и поворотная головка в цвете «Белый жемчуг»',
   'Phone mount': 'Держатель телефона',
-  'The head turns independently, so you can follow a conversation while the arm stays put.':
-    'Поворотная головка позволяет переводить камеру с одного собеседника на другого, оставляя манипулятор на месте.',
+  'The head rotates continuously in either direction. Stop at any angle.':
+    'Головка свободно вращается в обе стороны. Остановите её под любым углом.',
   'Enlarge the arm joints': 'Увеличить фото шарниров',
   'Elbow and wrist joints in Jade Green': 'Локтевой и кистевой шарниры в цвете «Нефрит»',
   'Articulated arm': 'Шарниры',
-  'The shoulder and elbow lift the lens for a conversation or lower it for a close-up.':
-    'Плечо и локоть поднимают камеру на уровень глаз для беседы или опускают её для съёмки крупным планом.',
+  'The shoulder and elbow raise and lower the lens from about 15 to 47 cm above the table.':
+    'Плечо и локоть меняют высоту объектива примерно от 15 до 47 см над столом.',
   'Enlarge the rotating base': 'Увеличить фото основания',
   'Rotating base in Graphite': 'Поворотное основание в цвете «Графит»',
   'Rotating base': 'Поворотное основание',
-  'Swing the arm to the side for a clear view past objects on the desk.':
-    'Если что-то на столе закрывает обзор, поверните манипулятор в сторону.',
+  'The arm’s first degree of freedom is horizontal rotation.': 'Первая степень свободы — поворот в горизонтальной плоскости.',
 
   'Preview a camera position': 'Выберите положение камеры',
   Upright: 'Прямо',
-  Reach: 'Вперёд',
+  'Full reach': 'На всю длину',
   Overhead: 'Сверху',
+  'Lens height · 44 cm': 'Высота объектива · 44 см',
+  'Horizontal reach · 37 cm': 'Вылет по горизонтали · 37 см',
+  'Tilt · 90° down': 'Наклон · 90° вниз',
   'TILTO camera position': 'Положение камеры TILTO',
   'Take the controls.': 'Управляйте камерой.',
   'Try the arm in a virtual room. Tilt down to find the chessboard, then move in for a closer look.':
@@ -72,6 +72,7 @@ export default {
   'The view of a library and the arm controls in Tilto Receiver': 'Вид на библиотеку и панель управления манипулятором в Tilto Receiver',
 
   'TILTO film': 'Ролик о TILTO',
+  'Playback controls': 'Управление воспроизведением',
   Close: 'Закрыть',
   'TILTO springs onto the letter I in its name and turns to take a photo.':
     'Манипулятор TILTO запрыгивает на букву I в своём названии и поворачивается, чтобы сделать снимок.',

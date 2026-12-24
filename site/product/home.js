@@ -1,4 +1,4 @@
-import russian, { endings as russianEndings } from './ru.js?v=rotation'
+import russian, { endings as russianEndings } from './ru.js?v=studio'
 import { initLanguage, setText, t } from '../language.js'
 
 initLanguage(russian)
@@ -10,33 +10,31 @@ const product = $('#product')
 const poses = $('.poses')
 const viewer = $('#viewer')
 const media = $('#media')
-const video = $('#media video')
+const film = $('#film')
 const detail = $('#media img')
 let finish = 'pearl'
 let model
 let session
 
-function rotateEndings(button) {
+function rotateEndings(cycle) {
   const interval = 5000
   let visible = false
-  let paused = false
   let timer
   let index = 0
 
   function prepareLines() {
     const endings = document.documentElement.lang === 'ru' ? russianEndings : [
-      button.previousElementSibling.textContent,
+      cycle.previousElementSibling.textContent,
       'Take control of your point of view.',
       'Explore the room on your own terms.',
       'Look around as if you were there.',
       'Your perspective is yours to control.'
     ]
 
-    button.replaceChildren()
+    cycle.replaceChildren()
 
     for (const sentence of endings) {
       const line = document.createElement('span')
-      line.setAttribute('aria-hidden', 'true')
 
       for (const word of sentence.split(' ')) {
         const part = document.createElement('span')
@@ -47,38 +45,31 @@ function rotateEndings(button) {
         line.append(part)
       }
 
-      button.append(line)
+      cycle.append(line)
     }
   }
 
   function advance() {
-    button.children[index].className = 'leaving'
-    index = (index + 1) % button.childElementCount
-    button.children[index].className = 'arriving'
+    cycle.children[index].className = 'leaving'
+    index = (index + 1) % cycle.childElementCount
+    cycle.children[index].className = 'arriving'
     timer = setTimeout(advance, interval)
   }
 
   function sync() {
     clearTimeout(timer)
 
-    for (const line of button.children) line.className = ''
+    for (const line of cycle.children) line.className = ''
 
-    button.children[index].className = 'current'
-    button.setAttribute('aria-label', t(paused ? 'Resume changing text' : 'Pause changing text'))
-    button.classList.toggle('paused', paused)
+    cycle.children[index].className = 'current'
 
-    if (visible && !paused && !document.hidden) timer = setTimeout(advance, interval)
+    if (visible && !document.hidden) timer = setTimeout(advance, interval)
   }
 
   function reset() {
     index = 0
     prepareLines()
-    button.hidden = false
-    sync()
-  }
-
-  button.onclick = () => {
-    paused = !paused
+    cycle.hidden = false
     sync()
   }
 
@@ -88,7 +79,7 @@ function rotateEndings(button) {
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting
     sync()
-  }).observe(button.parentElement)
+  }).observe(cycle.parentElement)
 
   reset()
 }
@@ -115,44 +106,91 @@ document.addEventListener('keydown', (event) => {
   }
 })
 
-function describeProduct() {
-  const color = palette.querySelector('[aria-pressed=true]').title
-  const pose = poses.querySelector('[aria-pressed=true]').textContent
-  palette.querySelector('span').textContent = color
-  product.alt = t('TILTO camera arm in {color} holding a smartphone').replace('{color}', color)
-  $('.sequence img').alt = t('TILTO camera position') + ' — ' + pose
+const readings = {
+  upright: 'Lens height · 44 cm',
+  reach: 'Horizontal reach · 37 cm',
+  overhead: 'Tilt · 90° down'
 }
 
-describeProduct()
+function describeProduct() {
+  const color = palette.querySelector('[aria-pressed=true]').title
+  const pose = poses.querySelector('[aria-pressed=true]')
+  const suffix = finish === 'pearl' ? '' : '-' + finish
+  const language = document.documentElement.lang === 'ru' ? '-ru' : ''
+
+  palette.querySelector('span').textContent = color
+  product.alt = t('TILTO camera arm in {color} holding a smartphone', { color })
+  $('.sequence img').alt = [t('TILTO camera position'), pose.textContent, color].join(' — ')
+  setText($('#pose-reading'), readings[pose.dataset.pose])
+
+  const images = [
+    [product, finish],
+    [$('.sequence img'), pose.dataset.pose + suffix],
+    [$('.preview img'), 'receiver' + language + suffix]
+  ]
+
+  for (const [image, name] of images) {
+    const path = '/product/' + name + '.webp'
+
+    if (image.getAttribute('src') !== path) image.src = path
+  }
+}
+
 document.addEventListener('tilto:language', describeProduct)
 
-function activate(group, select) {
+function activate(group, select, initial) {
+  const buttons = group.querySelectorAll('button')
+
+  function mark(clicked) {
+    for (const button of buttons) {
+      button.setAttribute('aria-pressed', String(button === clicked))
+    }
+  }
+
+  if (initial) mark(initial)
+
   group.hidden = false
   group.onclick = (event) => {
     const clicked = event.target.closest('button')
+
     if (!clicked || clicked.getAttribute('aria-pressed') === 'true') return
-    for (const button of group.querySelectorAll('button')) {
-      button.setAttribute('aria-pressed', String(button === clicked))
-    }
+
+    mark(clicked)
     select(clicked)
   }
 }
 
+function savedFinish() {
+  try {
+    const saved = localStorage.getItem('tilto.finish')
+    return [...palette.querySelectorAll('[data-color]')].find((item) => item.dataset.color === saved)
+  } catch {
+    return null
+  }
+}
+
+const initialFinish = savedFinish()
+if (initialFinish) finish = initialFinish.dataset.color
+
 activate(palette, (button) => {
   finish = button.dataset.color
-  product.src = '/product/' + finish + '.webp'
+
+  try {
+    localStorage.setItem('tilto.finish', finish)
+  } catch {
+    // The page can still switch finishes when storage is disabled.
+  }
+
   describeProduct()
 
   if (model) model.color(finish)
   else if (viewer.open) $('#viewer img').src = product.src
-})
+}, initialFinish)
 
-activate(poses, (button) => {
-  $('.sequence img').src = '/product/' + button.dataset.pose + '.webp'
-  describeProduct()
-})
+activate(poses, describeProduct)
+describeProduct()
 
-for (const dialog of [viewer, media]) {
+for (const dialog of [viewer, media, film]) {
   dialog.addEventListener('click', (event) => {
     if (event.target !== dialog) return
     const box = dialog.getBoundingClientRect()
@@ -166,34 +204,58 @@ for (const dialog of [viewer, media]) {
   })
 }
 
-if (typeof media.showModal === 'function') {
-  $('#watch').onclick = (event) => {
-    if (event.ctrlKey || event.metaKey || event.shiftKey) return
-    event.preventDefault()
-    detail.hidden = true
-    video.hidden = false
-    media.setAttribute('aria-label', t('TILTO film'))
-    media.showModal()
-    video.play().catch(() => {
-      if (media.open && video.error) location.assign($('#watch').href)
-    })
+async function openFilm(event) {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+
+  event.preventDefault()
+  const player = $('#film-player').content.cloneNode(true)
+  const video = player.querySelector('video')
+  const stage = player.querySelector('media-container')
+  video.setAttribute('aria-label', t('TILTO springs onto the letter I in its name and turns to take a photo.'))
+  player.querySelector('media-controls-group').setAttribute('aria-label', t('Playback controls'))
+
+  for (const track of video.querySelectorAll('track')) {
+    if (track.srclang !== document.documentElement.lang) track.remove()
   }
+
+  film.append(player)
+  film.showModal()
+
+  // Start during the tap so mobile browsers keep the playback gesture.
+  video.play().catch(() => {
+    if (video.isConnected && film.open && video.error) location.assign($('#watch').href)
+  })
+
+  try {
+    await import('./player.js')
+
+    if (!video.isConnected || !film.open) return
+
+    stage.focus({ preventScroll: true })
+  } catch {
+    video.controls = true
+  }
+}
+
+if (typeof media.showModal === 'function') {
+  $('#watch').onclick = openFilm
+  film.onclose = () => {
+    film.querySelector('video')?.pause()
+    film.querySelector('media-i18n')?.remove()
+  }
+
   for (const link of document.querySelectorAll('.details a')) {
     link.onclick = (event) => {
       if (event.ctrlKey || event.metaKey || event.shiftKey) return
+
       event.preventDefault()
       detail.src = link.href
       detail.alt = link.querySelector('img').alt
       media.setAttribute('aria-label', detail.alt)
-      video.hidden = true
-      detail.hidden = false
       media.showModal()
     }
   }
-  media.onclose = () => {
-    video.pause()
-    if (video.readyState) video.currentTime = 0
-  }
+
   $('.view-product').onclick = () => $('#explore').click()
   $('#explore').hidden = $('.view-product').hidden = false
 }
