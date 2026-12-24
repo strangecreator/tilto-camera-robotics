@@ -74,6 +74,11 @@ a:hover,
 .download:hover {
   color: #fff;
 }
+.download {
+  min-width: 36px;
+  min-height: 40px;
+  justify-content: center;
+}
 svg {
   width: 18px;
   height: 18px;
@@ -120,6 +125,7 @@ button:disabled {
 
 aside {
   background: var(--panel);
+  container-type: inline-size;
   border-left: 1px solid var(--line);
   overflow: auto;
   scrollbar-width: thin;
@@ -135,6 +141,20 @@ section {
 }
 header {
   padding-block: max(10px, env(safe-area-inset-top)) 10px;
+}
+@container (max-width: 418px) {
+  .download span {
+    display: none;
+  }
+}
+@container (max-width: 336px) {
+  header {
+    gap: 4px;
+    padding-inline: 10px;
+  }
+  header h1 {
+    font-size: 15px;
+  }
 }
 #motion {
   border-bottom: 0;
@@ -294,6 +314,7 @@ canvas:active {
   color: var(--dim);
 }
 #hud {
+  container-type: inline-size;
   pointer-events: none;
   color: #abf7dc;
   font: 13px var(--mono);
@@ -317,6 +338,8 @@ canvas:active {
 }
 #limit:not(:empty) {
   position: absolute;
+  width: max-content;
+  max-width: 88%;
   top: max(calc(var(--pad) + 32px), calc(env(safe-area-inset-top) + 32px));
   left: 50%;
   transform: translateX(-50%);
@@ -402,6 +425,12 @@ canvas:active {
 .angles span {
   flex: 1;
   text-align: center;
+}
+@container (max-width: 400px) {
+  .angles b {
+    display: block;
+    margin-top: 2px;
+  }
 }
 #ruler {
   position: relative;

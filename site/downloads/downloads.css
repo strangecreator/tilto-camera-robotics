@@ -6,6 +6,17 @@
   outline: 2px solid var(--mint);
   outline-offset: 4px;
 }
+.downloads header {
+  gap: clamp(12px, 3vw, 36px);
+}
+.downloads header nav {
+  margin-left: auto;
+}
+@media (max-width: 540px) {
+  .downloads header nav [aria-current] {
+    display: none;
+  }
+}
 .heading,
 .platforms,
 .platforms button,
@@ -329,7 +340,7 @@ details[open] summary svg {
   display: grid;
   align-items: center;
   gap: 12px;
-  grid-template-columns: 1fr 1.5fr 58px 75px;
+  grid-template-columns: 1fr 1.5fr 58px 100px;
   min-height: 46px;
   border-top: 1px solid var(--line);
   font-size: 15px;

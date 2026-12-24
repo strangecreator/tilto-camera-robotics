@@ -1,3 +1,8 @@
+import russian from './ru.js'
+import { initLanguage, setText, t } from '../language.js'
+
+initLanguage(russian)
+
 const one = (selector) => document.querySelector(selector)
 const products = { receiver: 'Tilto Receiver', board: 'Tilto Board' }
 const systems = { win: 'Windows', mac: 'macOS', linux: 'Linux', update: 'Update only' }
@@ -65,7 +70,7 @@ function architecture({ os, arch }) {
 }
 
 function size(bytes) {
-  return bytes >= 1000000 ? Math.round(bytes / 1000000) + ' MB' : Math.ceil(bytes / 1000) + ' KB'
+  return bytes >= 1000000 ? Math.round(bytes / 1000000) + ' ' + t('MB') : Math.ceil(bytes / 1000) + ' ' + t('KB')
 }
 
 function metadata(file) {
@@ -76,7 +81,7 @@ function metadata(file) {
 function checksum(file) {
   const button = node('button', 'checksum', 'SHA-256')
   button.title = file.sha256
-  button.setAttribute('aria-label', 'Copy SHA-256 for ' + file.name)
+  button.setAttribute('aria-label', t('Copy SHA-256 for') + ' ' + file.name)
   button.setAttribute('aria-live', 'polite')
   button.append(icon('copy'))
 
@@ -84,11 +89,11 @@ function checksum(file) {
   button.onclick = async () => {
     try {
       await navigator.clipboard.writeText(file.sha256)
-      button.firstChild.textContent = 'Copied'
+      button.firstChild.textContent = t('Copied')
       clearTimeout(reset)
       reset = setTimeout(() => (button.firstChild.textContent = 'SHA-256'), 1800)
     } catch {
-      window.prompt('SHA-256 for ' + file.name, file.sha256)
+      window.prompt(t('SHA-256 for') + ' ' + file.name, file.sha256)
     }
   }
   return button
@@ -100,7 +105,7 @@ function download(product, file, label) {
   link.href = folder + encodeURIComponent(file.name)
   link.download = file.name
   link.prepend(icon('down'))
-  link.setAttribute('aria-label', 'Download ' + products[product] + ' · ' + systems[file.os] + ' · ' + architecture(file))
+  link.setAttribute('aria-label', t('Download') + ' ' + products[product] + ' · ' + t(systems[file.os]) + ' · ' + architecture(file))
 
   return link
 }
@@ -109,10 +114,12 @@ function latest(product) {
   const card = document.getElementById(product)
   const target = card.querySelector('.choice')
   const release = catalog[product].find((row) => row.files.some((file) => file.os === system))
+
   if (!release) {
     card.querySelector('small').textContent = ''
-    return target.replaceChildren(node('p', '', 'No release for this operating system.'))
+    return target.replaceChildren(node('p', '', t('No release for this operating system.')))
   }
+
   card.querySelector('small').textContent = 'v' + release.version
   const files = release.files.filter((file) => file.os === system)
   const choice = selected[product][system] || preferred[system]
@@ -121,18 +128,21 @@ function latest(product) {
   const footer = node('div', 'metadata')
   const update = (installer) => {
     bar.firstChild?.remove()
-    bar.prepend(download(product, installer, 'Download'))
+    bar.prepend(download(product, installer, t('Download')))
     footer.replaceChildren(node('span', '', metadata(installer)), checksum(installer))
   }
 
   update(file)
+
   if (files.length === 1) {
     bar.append(node('span', 'fixed', architecture(file)))
   } else {
     const box = node('div', 'processor')
     const select = node('select')
-    select.setAttribute('aria-label', products[product] + ' processor')
+    select.setAttribute('aria-label', t(products[product] + ' processor'))
+
     for (const item of files) select.add(new Option(architecture(item), item.arch))
+
     select.value = file.arch
     select.onchange = () => {
       selected[product][system] = select.value
@@ -141,6 +151,7 @@ function latest(product) {
     box.append(select, icon('chevron'))
     bar.append(box)
   }
+
   target.replaceChildren(bar, footer)
 }
 
@@ -158,7 +169,8 @@ function archive(product) {
     const details = node('details')
     const summary = node('summary')
     const group = node('div', 'builds')
-    summary.append(node('span', 'version', 'v' + version), node('span', 'changes', notes[product][version]), icon('chevron'))
+    details.open = history.children[entries.length]?.open ?? false
+    summary.append(node('span', 'version', 'v' + version), node('span', 'changes', t(notes[product][version] || '')), icon('chevron'))
 
     for (const [os, name] of Object.entries(systems)) {
       const builds = files.filter((file) => file.os === os)
@@ -168,7 +180,7 @@ function archive(product) {
         const row = node('div', 'build')
         const link = download(product, file, architecture(file))
         link.setAttribute('aria-label', link.getAttribute('aria-label') + ' v' + version)
-        row.append(node('span', 'os', name), link, node('span', 'size', size(file.bytes)), checksum(file))
+        row.append(node('span', 'os', t(name)), link, node('span', 'size', size(file.bytes)), checksum(file))
         group.append(row)
       }
     }
@@ -181,26 +193,35 @@ function archive(product) {
   history.parentElement.hidden = entries.length === 0
 }
 
+function renderCatalog() {
+  platform(system)
+  Object.keys(products).forEach(archive)
+}
+
 async function load() {
   const agent = navigator.userAgentData
   const host = agent?.platform || navigator.platform
   const os = /mac/i.test(host) ? 'mac' : /linux/i.test(host) && !/android/i.test(navigator.userAgent) ? 'linux' : 'win'
   platform(os)
+
   for (const button of switches) button.onclick = () => platform(button.dataset.os)
 
   try {
     const response = await fetch('/downloads/releases.json', { cache: 'no-cache' })
+
     if (!response.ok) throw Error()
+
     const hardware = await agent?.getHighEntropyValues?.(['architecture']).catch(() => null)
+
     if (hardware?.architecture === 'x86') preferred[os] = 'x64'
     if (hardware?.architecture === 'arm') preferred[os] = 'arm64'
 
     catalog = await response.json()
-    platform(system)
-    Object.keys(products).forEach(archive)
+    renderCatalog()
+    document.addEventListener('tilto:language', renderCatalog)
     one('#releases').hidden = false
   } catch {
-    problem.textContent = 'Could not load downloads. Refresh the page to try again.'
+    setText(problem, 'Could not load downloads. Refresh the page to try again.')
     problem.hidden = false
   }
 }

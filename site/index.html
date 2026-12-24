@@ -24,8 +24,9 @@
     <link rel="apple-touch-icon" href="/shared/brand/tilto-symbol.png?v=crystal" />
     <link rel="manifest" href="/meetings/manifest.json?v=crystal" />
     <link rel="preload" as="font" href="/product/dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/product/home.css" />
-    <script type="module" src="/product/home.js"></script>
+    <link rel="stylesheet" href="/product/home.css?v=languages" />
+    <link rel="stylesheet" href="/language.css" />
+    <script type="module" src="/product/home.js?v=languages"></script>
   </head>
   <body>
     <svg class="icons" aria-hidden="true" width="0" height="0">
@@ -61,9 +62,12 @@
           <a href="/demo/">Try Receiver</a>
           <a href="/downloads/">Downloads</a>
         </nav>
-        <a class="meet" href="/meetings/"
-          >Open meetings <svg aria-hidden="true"><use href="#out" /></svg
-        ></a>
+        <div class="header-actions">
+          <div class="language"></div>
+          <a class="meet" href="/meetings/">
+            Meetings <svg aria-hidden="true"><use href="#out" /></svg>
+          </a>
+        </div>
       </header>
       <section id="main" class="frame showcase" aria-labelledby="headline">
         <div class="intro">
@@ -233,6 +237,7 @@
       >
         <source src="/product/tilto.mp4" type="video/mp4" />
         <track kind="captions" label="English" src="/product/film.vtt" srclang="en" />
+        <track kind="captions" label="Русский" src="/product/film.ru.vtt" srclang="ru" />
       </video>
       <img alt="" hidden />
     </dialog>

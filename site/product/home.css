@@ -137,6 +137,11 @@ footer {
 header {
   border-bottom: 1px solid var(--rule);
 }
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 1.6vw, 26px);
+}
 .brand {
   display: block;
   margin-left: -0.5rem;
@@ -762,7 +767,7 @@ dialog .dismiss,
   }
 }
 
-@media (max-width: 800px) {
+@media (max-width: 930px) {
   :root {
     --header: 74px;
   }
@@ -780,7 +785,7 @@ dialog .dismiss,
     gap: 14px;
     flex-wrap: wrap;
   }
-  .meet {
+  .header-actions {
     margin-left: auto;
   }
   header nav {
@@ -842,6 +847,9 @@ dialog .dismiss,
   }
   header {
     gap: 10px;
+  }
+  .header-actions {
+    gap: 8px;
   }
   .brand img {
     width: clamp(116px, 31vw, 144px);
@@ -990,12 +998,15 @@ dialog .dismiss,
   }
 }
 
-@media (max-width: 375px) {
+@media (max-width: 399px) {
   header {
     gap: 3px;
   }
   header .brand img {
     width: 106px;
+  }
+  .header-actions {
+    gap: 4px;
   }
   .meet svg {
     width: 13px;
@@ -1029,6 +1040,33 @@ dialog .dismiss,
   }
   nav {
     gap: 10px;
+  }
+}
+
+@media (max-width: 350px) {
+  header .brand img {
+    width: 94px;
+  }
+  .meet svg {
+    display: none;
+  }
+}
+
+:lang(ru) .palette span {
+  width: 150px;
+}
+:lang(ru) .intro h1 {
+  line-height: 1.05;
+}
+@media (max-width: 720px) {
+  :lang(ru) .palette span {
+    width: auto;
+    padding-left: 12px;
+    margin-left: 6px;
+    font-size: 13px;
+  }
+  :lang(ru) .actions {
+    gap: 16px;
   }
 }
 

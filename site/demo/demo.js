@@ -1,15 +1,25 @@
+import russian from './ru.js'
 import { preview } from './arm.js'
 import { createMotion } from './motion.js'
+import { initLanguage, setLabel, setText, t } from '../language.js'
+
+initLanguage(russian)
+
+function fixed(digits) {
+  return new Intl.NumberFormat(document.documentElement.lang, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format
+}
 
 const el = (id) => document.getElementById(id)
 const clamp = (x, low, high) => Math.max(low, Math.min(high, x))
-const degrees = (value) => (Math.abs(value) < 0.05 ? 0 : value).toFixed(1).replace('-', '−') + '°'
+const degrees = (value) => tenths(Math.abs(value) < 0.05 ? 0 : value).replace('-', '−') + '°'
 const motion = createMotion()
 const canvas = el('room')
 const showArm = preview(el('armModel'), el('recenter'))
 const held = new Map()
 const keys = new Map()
 
+let tenths = fixed(1)
+let hundredths = fixed(2)
 let pose = motion.pose()
 let zoom = 1
 let autoRoll = true
@@ -36,10 +46,14 @@ for (const tick of ruler) tick.append(document.createElement('span'))
 function update() {
   room?.draw(pose, zoom)
   showArm(pose)
-  const reason = pose.issue || ''
+  const reason = t(pose.issue || '')
+
   if (el('limit').textContent !== reason) el('limit').textContent = reason
-  el('magnification').textContent = zoom.toFixed(2) + '×'
+
+  el('magnification').textContent = hundredths(zoom) + '×'
+
   for (const axis of ['pan', 'tilt', 'roll']) el(axis).textContent = degrees(pose[axis])
+
   pose.delta.forEach((value, i) => (el('xyz'[i]).textContent = Math.round(value)))
   el('gap').textContent = Math.floor(pose.gap)
 
@@ -47,7 +61,7 @@ function update() {
   const pitch = el('pitchScale').lastElementChild
   height.style.top = clamp(100 * (1 - pose.height / 660), 0, 100) + '%'
   pitch.style.top = clamp(100 * (0.5 - pose.tilt / 180), 0, 100) + '%'
-  height.textContent = '◂ ' + Math.round(pose.height) + ' mm'
+  height.textContent = '◂ ' + Math.round(pose.height) + ' ' + t('mm')
   pitch.textContent = degrees(pose.tilt) + ' ▸'
 
   const base = Math.round(pose.pan / 2)
@@ -153,41 +167,50 @@ for (const [label, axis, ...actions] of layout) {
   const group = document.createElement('div')
   group.className = 'bank'
   const title = document.createElement('span')
-  title.textContent = label
+  setText(title, label)
   group.append(title)
+
   for (const [index, [symbol, name, key]] of actions.entries()) {
     const button = document.createElement('button')
-    button.textContent = symbol
-    button.title = name
-    button.setAttribute('aria-label', name)
+    setText(button, symbol)
+    setLabel(button, name)
     group.append(button)
+
     if (axis === 'hold') {
       button.id = 'hold'
       button.onclick = button.onpointerdown = stop
       continue
     }
+
     button.dataset.axis = axis
     button.dataset.direction = (index === 1 ? 1 : -1) * (axis === 'roll' ? -1 : 1)
+
     if (key) keys.set(key, button)
     if (axis === 'roll') button.disabled = autoRoll
+
     button.onpointerdown = (event) => {
       if (event.button !== 0) return
+
       button.setPointerCapture(event.pointerId)
       start(event.pointerId, button)
     }
     button.onlostpointercapture = button.onpointercancel = button.onpointerup = (event) => remove(event.pointerId)
     button.onclick = (event) => {
       if (event.detail !== 0) return
+
       start('action', button)
       remove('action')
     }
   }
+
   el('keys').append(group)
 }
 
 window.addEventListener('keydown', (event) => {
-  if (event.metaKey || event.ctrlKey || event.altKey) return
+  if (event.metaKey || event.ctrlKey || event.altKey || el('languages')?.hidden === false) return
+
   const code = event.code
+
   if (code === 'Escape') return stop()
   if (event.key === 'Shift') return changeLift(true)
   if (event.target.matches('input') && code.startsWith('Arrow')) return
@@ -244,19 +267,31 @@ el('autoRoll').onclick = () => {
   stop()
   autoRoll = !autoRoll
   el('autoRoll').setAttribute('aria-checked', String(autoRoll))
-  el('autoRoll').textContent = autoRoll ? 'On' : 'Off'
+  setText(el('autoRoll'), autoRoll ? 'On' : 'Off')
+
   for (const button of document.querySelectorAll('[data-axis=roll]')) button.disabled = autoRoll
 }
-el('speed').oninput = (event) => {
-  el('rate').value = Number(event.target.value).toFixed(1) + '×'
+
+function showSpeed() {
+  el('rate').value = tenths(el('speed').valueAsNumber) + '×'
 }
+
+document.addEventListener('tilto:language', () => {
+  tenths = fixed(1)
+  hundredths = fixed(2)
+  showSpeed()
+  update()
+})
+
+showSpeed()
+el('speed').oninput = showSpeed
 el('home').onclick = reset
+
 function setCollapsed(hidden) {
   el('assembly').hidden = hidden
   const button = el('visibility')
   button.setAttribute('aria-expanded', String(!hidden))
-  button.title = (hidden ? 'Show' : 'Hide') + ' 3D view'
-  button.setAttribute('aria-label', button.title)
+  setLabel(button, hidden ? 'Show 3D view' : 'Hide 3D view')
 }
 
 el('visibility').onclick = () => {
@@ -267,7 +302,7 @@ if (getComputedStyle(el('arm')).order === '2') setCollapsed(true)
 
 function failed(message) {
   stop()
-  el('status').textContent = message
+  setText(el('status'), message)
   el('loading').hidden = false
   el('hud').hidden = true
   el('retry').hidden = false
@@ -275,8 +310,9 @@ function failed(message) {
 }
 
 async function setup() {
-  el('status').textContent = 'Loading the studio…'
+  setText(el('status'), 'Loading the studio…')
   update()
+
   if (!canvas.getContext('webgl2', { antialias: true, powerPreference: 'low-power' })) {
     return failed('The studio needs WebGL 2. Enable hardware acceleration or try a different browser.')
   }

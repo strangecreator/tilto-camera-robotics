@@ -189,11 +189,14 @@ footer small {
 }
 .phone header {
   height: 76px;
+  gap: clamp(12px, 2vw, 24px);
 }
 .signal::before {
   content: '';
 }
 .signal {
+  margin-left: auto;
+  text-align: right;
   letter-spacing: 0.3px;
   font-size: 13px;
 }
@@ -553,5 +556,17 @@ header nav [aria-current]::after {
 @media (max-width: 340px) {
   header nav .quiet span {
     display: none;
+  }
+}
+@media (max-width: 430px) {
+  .phone .wordmark img {
+    width: clamp(92px, 29vw, 124px);
+  }
+  .phone header {
+    gap: 6px;
+  }
+  .phone .signal {
+    font-size: 11px;
+    letter-spacing: 0;
   }
 }

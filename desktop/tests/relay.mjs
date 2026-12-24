@@ -12,6 +12,7 @@ import electron from 'electron'
 import { chromium, _electron as desktop } from 'playwright-core'
 
 import { armPose } from '../renderer/arm-pose.js'
+import { checkSiteLanguage, checkMeetingLanguage } from './website.mjs'
 
 const profile = await mkdtemp(join(tmpdir(), 'tilto-relay-'))
 const binary = join(profile, process.platform === 'win32' ? 'relay.exe' : 'relay')
@@ -127,6 +128,7 @@ async function startPhone(page, server) {
   assert(await page.locator('#key').evaluate(input => document.activeElement === input))
   await page.locator('#start').click()
   await page.waitForSelector('#live', { timeout: 15000 })
+  await checkMeetingLanguage(page)
   assert.match(await page.locator('#micNotice').textContent(), /^Microphone access blocked/)
   assert.equal(await page.locator('#mute').getAttribute('aria-label'), 'Retry microphone')
   const tools = await page.locator('#tools button').evaluateAll(buttons => buttons.map(button => ({
@@ -957,7 +959,8 @@ try {
     args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--mute-audio']
   })
 
-  const phone = await camera.newPage({ viewport: { width: 393, height: 724 } })
+  await checkSiteLanguage(camera, url)
+  const phone = await camera.newPage({ locale: 'en-US', viewport: { width: 393, height: 724 } })
   const { code, device } = await startPhone(phone, url)
 
   const control = await startBoard(device)

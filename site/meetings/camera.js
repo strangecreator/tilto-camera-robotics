@@ -1,7 +1,11 @@
+import russian from './ru.js'
 import { cameraFlow } from './wake.js'
 import { mediaMetrics } from '/shared/metrics.js'
 import { diagnostics } from '/shared/diagnostics.js'
+import { initLanguage, setLabel, setText, t } from '../language.js'
 import { api, boardCode, meetingCode, negotiate, parseInvite } from '/shared/meeting.js'
+
+initLanguage(russian)
 
 const el = (id) => document.getElementById(id)
 const origin = location.origin
@@ -36,8 +40,9 @@ function notify(message, temporary = false) {
   const box = el(!el('invite').hidden ? 'inviteNotice' : el('live').hidden ? 'notice' : 'liveNotice')
   clearTimeout(box.timer)
   box.classList.toggle('info', temporary)
-  box.textContent = message
-  if (temporary) box.timer = setTimeout(() => (box.textContent = ''), 3500)
+  setText(box, message)
+
+  if (temporary) box.timer = setTimeout(() => setText(box, ''), 3500)
 }
 
 function blocked(error) {
@@ -56,14 +61,14 @@ function deviceError(device, error) {
 
 function iconButton(id, label, off) {
   const button = el(id)
-  button.title = label
-  button.setAttribute('aria-label', label)
+  setLabel(button, label)
   button.classList.toggle('off', Boolean(off))
 }
 
 function reportMic(active, message) {
   if (active !== session) return
-  el('micNotice').textContent = message
+
+  setText(el('micNotice'), message)
   iconButton('mute', message ? 'Retry microphone' : 'Mute microphone', !!message)
 }
 
@@ -110,7 +115,7 @@ async function openMic(active) {
 }
 
 function status(message, live = false) {
-  el('status').textContent = message
+  setText(el('status'), message)
   el('status').classList.toggle('live', live)
 }
 
@@ -174,23 +179,30 @@ function removeRoom(room) {
 
 function end(message, closing = false) {
   const active = session
+
   if (!active) return
+
   session = null
   links = {}
   el('meetingCode').value = el('boardCode').value = ''
-  el('liveNotice').textContent = el('micNotice').textContent = ''
+  setText(el('liveNotice'), '')
+  setText(el('micNotice'), '')
+
   active.abort.abort()
   clearTimeout(active.deadline)
   clearTimeout(active.cameraRetry)
   clearTimeout(active.retry)
   clearTimeout(active.relock)
   clearTimeout(active.cameraCheck)
+
   if (active.preview !== undefined) el('local').cancelVideoFrameCallback(active.preview)
+
   closePeer(active)
   active.stream?.getTracks().forEach((track) => track.stop())
   active.wake?.release().catch(() => {})
 
   const flushed = active.log.close()
+
   if (active.room) {
     // On navigation both keepalive requests must start before the document goes away.
     if (closing) removeRoom(active.room)
@@ -199,6 +211,7 @@ function end(message, closing = false) {
       Promise.race([flushed, timeout]).then(() => removeRoom(active.room))
     }
   }
+
   if (closing) return
 
   document.body.classList.remove('broadcast')
@@ -402,12 +415,19 @@ function interrupted(active) {
   }, 60000)
 }
 
+function serverError(error) {
+  if (!error.status) return 'Meeting server unavailable. Check your connection and retry.'
+  if (error.message.startsWith('Server returned HTTP ')) return 'HTTP ' + error.status
+
+  return error.message
+}
+
 function retry(active, peer, error) {
   if (session !== active || active.peer !== peer) return
   if (error) recordError(active, failure.negotiation, error)
 
   // The relay can still be releasing the previous publisher (409).
-  if (error?.status && error.status < 500 && ![408, 409, 429].includes(error.status)) return end(error.message)
+  if (error?.status && error.status < 500 && ![408, 409, 429].includes(error.status)) return end(serverError(error))
 
   closePeer(active)
   interrupted(active)
@@ -545,7 +565,7 @@ async function start() {
       end('Check the server access key and try again.')
       el('key').focus()
     } else {
-      end(error.status ? error.message : 'Meeting server unavailable. Check your connection and retry.')
+      end(serverError(error))
     }
   }
 }
@@ -738,21 +758,27 @@ el('mute').onclick = async () => {
 
 for (const button of document.querySelectorAll('[data-copy]')) {
   const input = button.parentElement.querySelector('input')
+
   if (input) input.onclick = () => input.select()
 
   button.onclick = async () => {
     const field = button.dataset.copy
     const value = links[field]
+
     if (!value) return
+
     try {
       await navigator.clipboard.writeText(value)
+
       if (links[field] !== value) return
+
       clearTimeout(button.timer)
-      button.textContent = 'Copied'
-      button.timer = setTimeout(() => (button.textContent = 'Copy code'), 1600)
+      setText(button, 'Copied')
+      button.timer = setTimeout(() => setText(button, 'Copy code'), 1600)
     } catch {
       if (links[field] !== value) return
-      if (!input) return window.prompt('Copy the meeting code', value)
+      if (!input) return window.prompt(t('Copy the meeting code'), value)
+
       input.focus()
       input.select()
       notify('Use Copy on the selected code.', true)
@@ -785,13 +811,14 @@ if (location.pathname === '/meetings/') {
 if (location.hash || location.pathname.split('/')[2]) {
   el('capture').hidden = true
   el('invite').hidden = false
+
   try {
     const room = parseInvite(location.href)
     el('inviteId').textContent = room.id
     links.code = meetingCode(room)
   } catch {
-    el('inviteId').textContent = 'Incomplete invitation'
-    el('invite').querySelector('p').textContent = 'Ask the sender for a new meeting code.'
+    setText(el('inviteId'), 'Incomplete invitation')
+    setText(el('invite').querySelector('p'), 'Ask the sender for a new meeting code.')
     el('invite').querySelector('button').hidden = true
   }
 }

@@ -16,6 +16,12 @@ One phone streams video and audio to the viewers. One operator at a time can con
 **Tilto Board** runs on the computer connected to the arm by USB. **Tilto Receiver** runs on the remote operator’s computer.
 Receiver and Board update independently. A camera-only meeting needs just the phone and Receiver.
 
+## Website language
+
+Use the globe in the header to switch between English and Russian.
+On the first visit, the site uses the first supported language in the browser preferences, then falls back to English.
+Your choice applies to the home page, meetings, downloads and the browser demo. Switching languages keeps the current meeting and its codes.
+
 ## Downloads
 
 Use [Downloads](site/downloads/index.html) at `/downloads/` for the latest desktop packages and earlier releases.

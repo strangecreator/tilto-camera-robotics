@@ -1,3 +1,8 @@
+import russian from './ru.js'
+import { initLanguage, setText, t } from '../language.js'
+
+initLanguage(russian)
+
 const $ = (selector) => document.querySelector(selector)
 const menu = $('#nav-toggle')
 const palette = $('.palette')
@@ -31,10 +36,16 @@ document.addEventListener('keydown', (event) => {
   }
 })
 
-function swap(img, name, alt) {
-  img.src = '/product/' + name + '.webp'
-  img.alt = alt
+function describeProduct() {
+  const color = palette.querySelector('[aria-pressed=true]').title
+  const pose = poses.querySelector('[aria-pressed=true]').textContent
+  palette.querySelector('span').textContent = color
+  product.alt = t('TILTO camera arm in {color} holding a smartphone').replace('{color}', color)
+  $('.sequence img').alt = t('TILTO camera position') + ' — ' + pose
 }
+
+describeProduct()
+document.addEventListener('tilto:language', describeProduct)
 
 function activate(group, select) {
   group.hidden = false
@@ -50,14 +61,16 @@ function activate(group, select) {
 
 activate(palette, (button) => {
   finish = button.dataset.color
-  palette.querySelector('span').textContent = button.title
-  swap(product, finish, 'TILTO camera arm in ' + button.title + ' holding a smartphone')
+  product.src = '/product/' + finish + '.webp'
+  describeProduct()
+
   if (model) model.color(finish)
   else if (viewer.open) $('#viewer img').src = product.src
 })
 
 activate(poses, (button) => {
-  swap($('.sequence img'), button.dataset.pose, 'TILTO camera position — ' + button.textContent)
+  $('.sequence img').src = '/product/' + button.dataset.pose + '.webp'
+  describeProduct()
 })
 
 for (const dialog of [viewer, media]) {
@@ -80,7 +93,7 @@ if (typeof media.showModal === 'function') {
     event.preventDefault()
     detail.hidden = true
     video.hidden = false
-    media.setAttribute('aria-label', 'TILTO film')
+    media.setAttribute('aria-label', t('TILTO film'))
     media.showModal()
     video.play().catch(() => {
       if (media.open && video.error) location.assign($('#watch').href)
@@ -117,7 +130,7 @@ function showStill() {
   fallback.hidden = false
   canvas.hidden = $('.tools').hidden = $('.hint').hidden = true
   status.hidden = false
-  status.textContent = '3D is unavailable. Preview the finishes below.'
+  setText(status, '3D is unavailable. Preview the finishes below.')
 }
 
 $('#explore').onclick = async () => {
@@ -125,7 +138,7 @@ $('#explore').onclick = async () => {
   const { signal } = session
   viewer.showModal()
   $('#model-colors').append(palette)
-  status.textContent = 'Loading 3D model…'
+  setText(status, 'Loading 3D model…')
   fallback.hidden = true
   canvas.hidden = status.hidden = $('.tools').hidden = $('.hint').hidden = false
 

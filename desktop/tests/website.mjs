@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict'
+
+async function switchTo(page, language) {
+  await page.locator('.language-toggle').click()
+  await page.locator('#languages [lang="' + language + '"]').click()
+
+  assert.equal(await page.locator('html').getAttribute('lang'), language)
+  assert.equal(await page.locator('#languages').isHidden(), true)
+  assert.equal(await page.locator('#languages [aria-pressed=true]').getAttribute('lang'), language)
+}
+
+export async function checkSiteLanguage(browser, server) {
+  const page = await browser.newPage({ locale: 'ru-RU', viewport: { width: 360, height: 780 }, reducedMotion: 'reduce' })
+
+  try {
+    await page.goto(server + '/')
+    assert.equal(await page.locator('html').getAttribute('lang'), 'ru')
+    await page.locator('[data-color=clay]').click()
+    await page.locator('.sequence img').scrollIntoViewIfNeeded()
+    await page.locator('.sequence img').evaluate(image => image.decode())
+    await page.locator('[data-pose=reach]').click()
+    assert.equal(await page.locator('[data-pose=reach]').getAttribute('aria-pressed'), 'true')
+
+    await page.locator('.language-toggle').focus()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
+
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en')
+    assert.equal(await page.locator('.palette span').textContent(), 'Terracotta')
+    assert.match(await page.locator('.sequence img').getAttribute('alt'), /Reach/)
+    await page.locator('.language-toggle').click()
+    await page.keyboard.press('Escape')
+    assert(await page.locator('#languages').isHidden())
+
+    await page.goto(server + '/downloads/')
+    await page.locator('[data-os=mac]').click()
+    await page.locator('#receiver select').selectOption('x64')
+    await page.locator('#receiver-releases summary').first().click()
+    const files = () => page.locator('a[download]').evaluateAll(links => links.map(link => link.href))
+    const before = await files()
+    assert.equal(await page.locator('h1').textContent(), 'Downloads')
+
+    await switchTo(page, 'ru')
+    assert.equal(await page.locator('h1').textContent(), 'Загрузки')
+    assert.equal(await page.locator('#receiver select').inputValue(), 'x64')
+    assert.equal(await page.locator('details[open]').count(), 1)
+    assert.deepEqual(await files(), before)
+
+    await page.goto(server + '/demo/')
+    await page.locator('#autoRoll').click()
+    await page.locator('[data-axis=forward]').last().click()
+    await page.locator('#speed').fill('0.4')
+    const position = await page.locator('#readings').allTextContents()
+
+    await switchTo(page, 'en')
+    assert.equal(await page.locator('#autoRoll').textContent(), 'Off')
+    assert.equal(await page.locator('#speed').inputValue(), '0.4')
+
+    await switchTo(page, 'ru')
+    assert.equal(await page.locator('#autoRoll').textContent(), 'Выкл')
+    assert.deepEqual(await page.locator('#readings').allTextContents(), position)
+  } finally {
+    await page.close()
+  }
+}
+
+export async function checkMeetingLanguage(page) {
+  const sameMeeting = await page.evaluateHandle(() => {
+    const preview = document.querySelector('#local')
+    const stream = preview.srcObject
+    const peer = window.sender
+    const codes = [...document.querySelectorAll('#live input')].map(input => input.value)
+
+    return () => peer === window.sender && stream === preview.srcObject && stream.active &&
+      [...document.querySelectorAll('#live input')].every((input, i) => input.value && input.value === codes[i])
+  })
+
+  await switchTo(page, 'ru')
+  assert.equal(await page.locator('#mute').getAttribute('aria-label'), 'Снова подключить микрофон')
+  assert.match(await page.locator('#micNotice').textContent(), /^Доступ к микрофону/)
+  assert(await sameMeeting.evaluate(check => check()))
+
+  await switchTo(page, 'en')
+  assert(await sameMeeting.evaluate(check => check()))
+  await sameMeeting.dispose()
+}
