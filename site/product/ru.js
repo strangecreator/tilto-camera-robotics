@@ -11,7 +11,7 @@ export default {
     'Управляйте камерой собеседника во время видеозвонка. Рассмотрите TILTO в 3D и попробуйте управлять манипулятором прямо в браузере.',
   'TILTO Camera Robotics · Lean in from anywhere.': 'TILTO Camera Robotics · Будьте ближе.',
   'A six-axis camera arm you can steer from the other end of a video call.':
-    'Шестиосевой манипулятор позволяет управлять камерой собеседника во время видеозвонка.',
+    'Роборука с камерой 360° позволяет выбирать ракурс во время видеозвонка.',
   'A pearl white TILTO arm holding a phone in landscape orientation.': 'Жемчужно-белый манипулятор TILTO держит смартфон горизонтально.',
 
   'Skip to product': 'Перейти к описанию',
@@ -25,7 +25,7 @@ export default {
   Meetings: 'Встречи',
   Footer: 'Ссылки внизу страницы',
 
-  'Six-axis camera arm': 'Шестиосевой манипулятор',
+  'Six-axis camera arm': 'Роборука с камерой 360°',
   'Lean in from': 'Будьте',
   'anywhere.': 'ближе.',
   'Steer a phone camera from the other end of a video call.': 'Управляйте камерой собеседника во время видеозвонка.',

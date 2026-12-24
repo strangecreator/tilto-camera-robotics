@@ -1,4 +1,4 @@
-import russian, { endings as russianEndings } from './ru.js?v=studio'
+import russian, { endings as russianEndings } from './ru.js?v=arm360'
 import { initLanguage, setText, t } from '../language.js'
 
 initLanguage(russian)
