@@ -611,6 +611,10 @@ figcaption p {
   display: grid;
   place-items: center;
 }
+.sequence figure {
+  position: relative;
+  width: 100%;
+}
 .sequence img {
   width: 100%;
   mask-image:
@@ -627,12 +631,24 @@ figcaption p {
 .poses {
   display: flex;
   gap: 22px;
-  margin-bottom: 12px;
+  margin-top: 8px;
 }
 #pose-reading {
-  font-size: 15px;
-  color: var(--muted);
+  position: absolute;
+  inset-inline: 0;
+  top: 91%;
+  text-align: center;
+  font-size: clamp(14px, 1.15vw, 17px);
+  font-weight: 500;
+  color: #d3f8ec;
+  text-shadow: 0 1px 5px #031c20;
   font-variant-numeric: tabular-nums;
+}
+.sequence:has([data-pose='reach'][aria-pressed='true']) #pose-reading {
+  top: 77%;
+}
+.sequence:has([data-pose='overhead'][aria-pressed='true']) #pose-reading {
+  top: 81%;
 }
 .poses button {
   padding: 12px 0;
@@ -1231,11 +1247,9 @@ media-status-announcer {
   }
   .poses {
     gap: clamp(14px, 5vw, 22px);
-  }
-  #pose-reading {
     margin-bottom: 35px;
   }
-  .sequence img {
+  .sequence figure {
     max-width: min(88vw, 450px);
   }
   footer {

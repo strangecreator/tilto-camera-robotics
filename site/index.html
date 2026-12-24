@@ -24,7 +24,7 @@
     <link rel="apple-touch-icon" href="/shared/brand/tilto-symbol.png?v=crystal" />
     <link rel="manifest" href="/meetings/manifest.json?v=crystal" />
     <link rel="preload" as="font" href="/product/dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/product/home.css?v=studio" />
+    <link rel="stylesheet" href="/product/home.css?v=pose-caption" />
     <link rel="stylesheet" href="/language.css" />
     <script type="module" src="/product/home.js?v=studio"></script>
   </head>
@@ -189,19 +189,21 @@
       </section>
       <section class="motion frame" aria-labelledby="motion-title">
         <div class="sequence">
-          <img
-            src="/product/upright.webp"
-            width="972"
-            height="972"
-            loading="lazy"
-            alt="TILTO holding a phone upright"
-          />
+          <figure>
+            <img
+              src="/product/upright.webp"
+              width="972"
+              height="972"
+              loading="lazy"
+              alt="TILTO holding a phone upright"
+            />
+            <figcaption id="pose-reading" aria-live="polite">Lens height · 44 cm</figcaption>
+          </figure>
           <div class="poses" role="group" aria-label="Preview a camera position" hidden>
             <button data-pose="upright" aria-pressed="true">Upright</button>
             <button data-pose="reach" aria-pressed="false">Full reach</button>
             <button data-pose="overhead" aria-pressed="false">Overhead</button>
           </div>
-          <span id="pose-reading" aria-live="polite">Lens height · 44 cm</span>
         </div>
         <div class="controls">
           <p class="eyebrow">Tilto Receiver</p>
