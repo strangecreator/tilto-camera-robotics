@@ -57,20 +57,24 @@ function handleUpdates(store, version) {
     return { version: result.manifest.version }
   })
 
-  ipcMain.handle('updates:install', async event => {
+  ipcMain.handle('updates:install', async (event, language) => {
     trusted(event)
 
     if (installing || !available) throw new Error('Check for an update first.')
 
     const { manifest, url } = available
+    const origin = new URL(url).origin
+    const russian = language === 'ru'
     installing = true
 
     try {
       const answer = await dialog.showMessageBox(window, {
         type: 'question',
-        message: `Install TILTO ${manifest.version}?`,
-        detail: `Download from ${new URL(url).origin} and restart TILTO. This closes the current meeting.`,
-        buttons: ['Install and restart', 'Cancel'],
+        message: russian ? `Установить TILTO ${manifest.version}?` : `Install TILTO ${manifest.version}?`,
+        detail: russian
+          ? `Загрузить обновление с ${origin} и перезапустить TILTO. Текущая встреча завершится.`
+          : `Download from ${origin} and restart TILTO. This closes the current meeting.`,
+        buttons: russian ? ['Установить и перезапустить', 'Отмена'] : ['Install and restart', 'Cancel'],
         defaultId: 1,
         cancelId: 1
       })

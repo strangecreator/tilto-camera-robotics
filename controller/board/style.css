@@ -57,4 +57,12 @@ h2 { font-size: 16px; font-weight: 580; letter-spacing: -.025em; margin: 0 }
 #updateStatus { font-size: 12px; margin: 4px 0 0 }
 #check, #update { flex-shrink: 0; height: 36px; font-size: 13px }
 #preferences .row button { flex: 1 }
+.language-row { display: flex; align-items: center; gap: 9px; margin: 0 }
+.language-row svg { width: 19px; height: 19px; stroke-width: 1.65; color: var(--mint) }
+#language { flex: none; width: 134px; height: 38px; margin-left: auto; color: var(--mint); cursor: pointer }
 #settingsError { color: #ffc383 }
+@media (max-width: 420px) {
+  header, main, #updates, footer { padding-inline: 16px }
+  header img { width: 130px; height: auto }
+  #check { padding-inline: 10px }
+}

@@ -106,22 +106,54 @@ try {
 
   const page = await launch()
   await page.waitForSelector('#update:visible')
+  assert(await page.isHidden('#language'))
   assert.equal(await page.isChecked('#release'), true)
   await page.evaluate(() => document.getElementById('release').click())
   assert.equal(await page.isChecked('#release'), false)
-  assert.equal(await page.textContent('#updateStatus'), 'Tilto Board ' + next.version + ' available')
   await page.click('#settings')
   assert.equal(await page.inputValue('#feed'), feed)
   assert(await page.isDisabled('#save'))
+
+  const initial = await page.inputValue('#language')
+  const other = initial === 'en' ? 'ru' : 'en'
+  await page.selectOption('#language', other)
+  assert.equal(await page.getAttribute('html', 'lang'), other)
+  assert(await page.isEnabled('#save'))
+  await page.click('#discard')
+  assert.equal(await page.getAttribute('html', 'lang'), initial)
+
+  await page.click('#settings')
+  await page.selectOption('#language', 'en')
+  assert.equal(await page.textContent('#updateStatus'), 'Tilto Board ' + next.version + ' available')
   await page.fill('#feed', 'http://example.org/updates/')
   await page.click('#save')
   await page.waitForSelector('#settingsError:visible')
   await page.click('#discard')
+
   await page.fill('#code', code)
   await page.click('#connect')
   await page.waitForSelector('#connected')
+  const originalCode = await page.inputValue('#control')
+  assert(originalCode.endsWith('.' + grant))
+  await page.click('#settings')
+  await page.selectOption('#language', 'en')
   assert.equal(await page.textContent('#title'), 'Simulator connected')
-  assert((await page.inputValue('#control')).endsWith('.' + grant))
+  await page.selectOption('#language', 'ru')
+  assert.equal(await page.textContent('#title'), 'Симулятор подключён')
+  assert.equal(await page.textContent('#stop'), 'Остановить и отключить')
+  assert.equal(await page.inputValue('#control'), originalCode)
+
+  if (initial === 'ru') {
+    await page.selectOption('#language', 'en')
+    await page.click('#save')
+    await page.click('#settings')
+    await page.selectOption('#language', 'ru')
+  }
+
+  await page.click('#save')
+  await page.waitForSelector('#preferences', { state: 'hidden' })
+  assert.equal(await page.inputValue('#control'), originalCode)
+  assert.deepEqual(JSON.parse(await readFile(join(profile, 'settings.json'), 'utf8')), { feed, language: 'ru' })
   assert(await page.isDisabled('#update'))
   const blocked = await page.evaluate(() => window.tiltoBoard.install('0.2.0'))
   assert.match(blocked.error, /Disconnect/)
@@ -130,11 +162,15 @@ try {
   assert.equal(await page.inputValue('#control'), '')
   assert.equal(await page.isChecked('#release'), false, 'Keep a local opt-out on reconnect')
 
-  await app.evaluate(({ dialog }) => {
-    dialog.showMessageBox = async () => ({ response: 0 })
+  await app.evaluate(({ app, dialog }) => {
+    dialog.showMessageBox = async (_, options) => {
+      app.lastDialog = options
+      return { response: 0 }
+    }
   })
   await page.click('#update')
   await page.waitForSelector('#update:enabled')
+  assert.deepEqual(await app.evaluate(({ app }) => app.lastDialog.buttons), ['Отмена', 'Обновить и перезапустить'])
   assert.equal(downloads, 0)
   await app.evaluate(({ app, dialog }) => {
     dialog.showMessageBox = async () => ({ response: 1 })
@@ -147,10 +183,11 @@ try {
   assert.equal(downloads, 1)
 
   const current = await launch()
-  await current.waitForFunction(() => document.getElementById('updateStatus').textContent === 'Up to date')
+  await current.waitForFunction(() => document.getElementById('updateStatus').textContent === 'Установлена последняя версия')
   assert.equal(await current.textContent('#version'), next.version)
   await current.click('#settings')
   assert.equal(await current.inputValue('#feed'), feed, 'Keep a custom update directory across releases')
+  assert.equal(await current.inputValue('#language'), 'ru')
   await app.close()
   app = null
 
@@ -177,7 +214,7 @@ try {
   ]) {
     assert(events.includes(name), 'Missing diagnostic ' + name)
   }
-  console.log('Passed simulated board pairing, redacted logs, update interlock, cancellation, approval and restart.')
+  console.log('Passed board simulation, Settings language preview, persistence, redacted logs, update interlock, cancellation, approval and restart.')
 } finally {
   if (app) await app.close()
   for (const socket of sockets.clients) socket.terminate()

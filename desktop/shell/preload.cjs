@@ -6,5 +6,5 @@ contextBridge.exposeInMainWorld('tiltoDesktop', {
   version,
   platform: process.platform,
   checkUpdate: url => ipcRenderer.invoke('updates:check', url),
-  installUpdate: () => ipcRenderer.invoke('updates:install')
+  installUpdate: language => ipcRenderer.invoke('updates:install', language)
 })

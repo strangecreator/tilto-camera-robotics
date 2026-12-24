@@ -2,6 +2,9 @@
 
 The desktop app receives a live camera and audio stream from the relay. The renderer stabilizes the picture locally.
 
+Open **Settings → Language** for English or Russian. Choose **Save** to keep the language on this computer.
+**Cancel** restores the previous language. The meeting and control codes stay in place.
+
 ## Join and pair
 
 1. Check that **Settings → Meeting server** matches the phone website. Older meeting links supply their own server address.
@@ -28,7 +31,7 @@ Changing the layout holds the arm. You can steer again with the keyboard or mous
 ## Flipped phone
 
 Turn on **Motion → Flipped phone** when the lens faces the opposite way in the clamp with the phone still upright.
-In **Look**, moving the mouse up aims the lens up, just like pressing **Tilt ↑**. Dragging moves the picture instead.
+With **Mouse** active, moving the mouse up aims the lens up, just like pressing **Tilt ↑**. Dragging moves the picture instead.
 Tilto adjusts A/D, W/S, roll and vertical mouse and button commands for the mount.
 The Tilt and Roll instruments follow the lens. Pan stays relative to the starting heading.
 Shift+W/S still lifts and lowers the phone. Horizontal aiming keeps its direction because pan turns around the room’s vertical axis.

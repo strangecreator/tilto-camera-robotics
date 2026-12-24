@@ -1,13 +1,17 @@
+import russian from './ru.js'
 import { controls } from './controls.js'
 import { setupArmView } from './arm-view.js'
-import { el, track, showToggle } from './instruments.js'
 import { videoOutput } from './stabilizer.js'
+import { decimal, el, track, showToggle } from './instruments.js'
 import { subscription } from './subscription.js'
 import { checkRelease, updateIssue } from './update-check.js'
 import { defaults, deployment, settings, save, preferences, updateDirectory } from './preferences.js'
 
 import { parseInvite, parseControlCode } from '/shared/meeting.js'
+import { initLanguage, setAttribute, setText, t } from '/shared/language.js'
 import { diagnostics as startDiagnostics, downloadDiagnostics } from '/shared/diagnostics.js'
+
+settings.language = initLanguage(russian, settings.language)
 
 const video = el('video')
 const stage = el('stage')
@@ -19,20 +23,27 @@ let call,
   checking,
   installing = false
 
+function showIssue(element, text) {
+  const match = /^(Update server|Server) returned HTTP (\d{3})\.$/.exec(text)
+
+  if (match) setText(element, match[1] + ' returned HTTP {code}.', { code: match[2] })
+  else setText(element, text)
+}
+
 function message(text) {
-  el('message').textContent = text
+  showIssue(el('message'), text)
   el('message').hidden = !text
 }
 
 function connection(text, kind = '') {
-  el('connection').textContent = text
+  setText(el('connection'), text)
   el('connection').className = 'tag ' + kind
 }
 
 function standby(title, hint, covered = false) {
   el('videoNotice').hidden = true
-  el('emptyTitle').textContent = title
-  el('emptyHint').textContent = hint
+  setText(el('emptyTitle'), title)
+  setText(el('emptyHint'), hint)
   stage.classList.remove('streaming')
   stage.classList.toggle('covered', covered)
   el('idle').hidden = false
@@ -40,8 +51,8 @@ function standby(title, hint, covered = false) {
 
 const output = videoOutput(video, el('frame'), stage, settings, (now, size, fps, zoom, locked) => {
   if (!call?.frame(now)) return
-  el('resolution').textContent = [size, fps ? fps + ' fps' : '', zoom.toFixed(2) + '×'].filter(Boolean).join('  ·  ')
-  el('tracking').textContent = locked ? 'Tracking' : 'Low detail'
+  el('resolution').textContent = [size, fps ? fps + ' ' + t('fps') : '', decimal(zoom, 2) + '×'].filter(Boolean).join('  ·  ')
+  setText(el('tracking'), locked ? 'Tracking' : 'Low detail')
 })
 
 const showArm = setupArmView(settings, () => save(message))
@@ -82,7 +93,7 @@ function showCodes() {
   el('join').hidden = joined
   el('link').hidden = el('link').disabled = joined
   el('link').value = el('controlCode').value = ''
-  el('controlCode').placeholder = joined ? 'Control code' : 'Control code (optional)'
+  setAttribute(el('controlCode'), 'placeholder', joined ? 'Control code' : 'Control code (optional)')
   el('pairArm').hidden = !joined
   el('pairArm').disabled = true
   el('unpairArm').hidden = !operatorToken
@@ -110,7 +121,7 @@ function leave(reason = '') {
 }
 
 function audio() {
-  el('audio').textContent = video.muted ? 'Unmute' : 'Mute'
+  setText(el('audio'), video.muted ? 'Unmute' : 'Mute')
 }
 
 async function play(stream) {
@@ -167,12 +178,12 @@ function subscribe(room) {
         arm.stop()
         connection(state, 'busy')
         if (state === 'Paused') {
-          el('videoHint').textContent = hint
+          setText(el('videoHint'), hint)
           el('videoNotice').hidden = false
         } else if (state === 'Camera off' || state === 'Resuming') {
           standby(state, hint, true)
           el('resolution').textContent = ''
-          el('tracking').textContent = 'Waiting for video'
+          setText(el('tracking'), 'Waiting for video')
           output.reset()
         } else {
           standby('Reconnecting…', hint)
@@ -184,7 +195,7 @@ function subscribe(room) {
         el('audio').disabled = true
         video.srcObject = null
         el('resolution').textContent = ''
-        el('tracking').textContent = 'Waiting for video'
+        setText(el('tracking'), 'Waiting for video')
       }
     },
     diagnostics
@@ -226,11 +237,11 @@ el('audio').onclick = () => {
 }
 
 function sliders() {
-  for (const [key, unit] of Object.entries({ speed: '×', strength: '%', smoothing: ' ms', margin: '%' })) {
+  for (const [key, unit] of Object.entries({ speed: '×', strength: '%', smoothing: ' ' + t('ms'), margin: '%' })) {
     const input = el(key)
     input.value = settings[key]
     const paint = () => {
-      input.nextElementSibling.textContent = Number(input.value).toFixed(key === 'speed' ? 1 : 0) + unit
+      input.nextElementSibling.textContent = decimal(Number(input.value), key === 'speed' ? 1 : 0) + unit
       track(input)
     }
     input.oninput = () => {
@@ -276,6 +287,8 @@ function apply(changed) {
   if (changed) check()
 }
 
+document.addEventListener('tilto:language', sliders)
+
 const panel = preferences(arm, apply, message)
 
 async function check() {
@@ -286,22 +299,22 @@ async function check() {
   try {
     const url = updateDirectory()
     if (!url) {
-      el('updateStatus').textContent = ''
+      setText(el('updateStatus'), '')
       return
     }
-    el('updateStatus').textContent = 'Checking…'
+    setText(el('updateStatus'), 'Checking…')
     const result = await checkRelease(
       () => desktop.checkUpdate(url),
       () => serial === checking,
-      () => { el('updateStatus').textContent = 'Retrying…' }
+      () => setText(el('updateStatus'), 'Retrying…')
     )
 
     if (serial !== checking) return
-    el('updateStatus').textContent = result ? 'Version ' + result.version + ' available' : 'Up to date'
+    setText(el('updateStatus'), result ? 'Version {version} available' : 'Up to date', result)
     el('update').hidden = !result
-    el('update').title = result ? 'Install ' + result.version : ''
+    setAttribute(el('update'), 'title', result ? 'Install {version}' : '', result)
   } catch (error) {
-    if (serial === checking) el('updateStatus').textContent = updateIssue(error).message
+    if (serial === checking) showIssue(el('updateStatus'), updateIssue(error).message)
   } finally {
     if (serial === checking) el('check').disabled = !updateDirectory()
   }
@@ -309,12 +322,12 @@ async function check() {
 
 el('export').onclick = async () => {
   const hint = el('exportStatus')
-  hint.textContent = ''
+  setText(hint, '')
   try {
     const count = await downloadDiagnostics()
-    if (!count) hint.textContent = 'No sessions recorded yet.'
+    if (!count) setText(hint, 'No sessions recorded yet.')
   } catch {
-    hint.textContent = 'Could not export the local log.'
+    setText(hint, 'Could not export the local log.')
   }
 }
 
@@ -323,19 +336,19 @@ el('update').onclick = async () => {
   if (call || installing) return
   el('check').disabled = true
   installing = el('update').disabled = el('join').disabled = true
-  el('update').textContent = 'Updating…'
+  setText(el('update'), 'Updating…')
   try {
-    if (await desktop.installUpdate()) return
+    if (await desktop.installUpdate(document.documentElement.lang)) return
   } catch (error) {
     setPanelVisible(true)
     panel(true)
-    el('updateStatus').textContent = updateIssue(error, true).message
+    showIssue(el('updateStatus'), updateIssue(error, true).message)
   }
   el('check').disabled = !updateDirectory()
   installing = el('update').disabled = el('join').disabled = false
-  el('update').textContent = 'Update'
+  setText(el('update'), 'Update')
 }
-el('version').textContent = desktop ? 'TILTO ' + desktop.version : 'Browser receiver'
+setText(el('version'), desktop ? 'TILTO {version}' : 'Browser receiver', desktop && { version: desktop.version })
 el('updates').hidden = !desktop
 el('feed').disabled = !desktop
 sliders()

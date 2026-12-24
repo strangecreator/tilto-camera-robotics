@@ -4,6 +4,9 @@ Tilto Board runs on the computer connected to the camera arm by USB-C. It checks
 connects to the [relay](../server/README.md) and gives the local operator a control code to share.
 The phone streams video and audio independently. The [Tilto receiver](../desktop/README.md) runs on the remote computer.
 
+Open **Settings → Language** for English or Russian. Choose **Save** to keep the language on this computer.
+You can change it while connected. The operator keeps the same control code.
+
 ## Set up the USB computer
 
 Use the package for your operating system and processor, x64 or arm64.

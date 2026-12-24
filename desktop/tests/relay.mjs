@@ -506,7 +506,7 @@ async function checkLook(page, flipped) {
   await page.waitForFunction(() => !window.armFrame.active)
   await page.locator('#enable').click()
   await page.waitForSelector('#returnHome:enabled')
-  console.log('PASS Look aims up and down and stops on pointer unlock, flipped:', flipped)
+  console.log('PASS Mouse aims up and down and stops on pointer unlock, flipped:', flipped)
 }
 
 async function checkMotionBanks(page, flipped) {
@@ -781,6 +781,25 @@ async function exercise(page, invite, phone, server, control) {
   })
 
   assert.equal(await page.locator('#idle .emblem').isVisible(), false)
+
+  const peer = await page.evaluateHandle(() => window.activePeer)
+  const id = await page.locator('#id').textContent()
+
+  for (const [language, connection, device, label] of [['ru', 'В эфире', 'Симуляция', 'Мышкой'], ['en', 'Live', 'Simulated', 'Mouse']]) {
+    await page.locator('#settings').click()
+    await page.locator('#language').selectOption(language)
+    await page.locator('#save').click()
+
+    assert(await peer.evaluate(original => original === window.activePeer && original.connectionState === 'connected'))
+    assert.equal(await page.locator('#id').textContent(), id)
+    assert.equal(await page.locator('#connection').textContent(), connection)
+    assert.equal(await page.locator('#device').textContent(), device)
+    assert.equal((await page.locator('#look').textContent()).trim(), label)
+    assert(await page.locator('#unpairArm').isVisible())
+  }
+
+  await peer.dispose()
+  console.log('PASS Receiver keeps its live peer and paired Board across language changes')
   await page.locator('#torque').click()
   await page.waitForFunction(() => document.querySelector('#torque').getAttribute('aria-checked') === 'true')
 
@@ -967,7 +986,7 @@ try {
   assert.equal(code.split('.').length, 2)
 
   const executable = process.env.TILTO_TEST_BINARY
-  const args = ['--mute-audio', '--user-data-dir=' + join(profile, 'settings')]
+  const args = ['--lang=en-US', '--mute-audio', '--user-data-dir=' + join(profile, 'settings')]
 
   if (!executable) args.push('.')
 

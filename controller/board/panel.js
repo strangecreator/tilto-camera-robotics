@@ -1,3 +1,7 @@
+import russian from './ru.js'
+import { armStatus } from '../../shared/arm-language.js'
+import { initLanguage, setLanguage, setText } from '../../shared/language.js'
+
 const service = window.tiltoBoard
 const el = (id) => document.getElementById(id)
 let scanning = false
@@ -6,15 +10,27 @@ let testOnly = false
 let valid = false
 let copyTimer
 let phase = 'idle'
+let notice = ''
 
 function note(id, text) {
-  el(id).textContent = text || ''
+  setText(el(id), text || '')
   el(id).hidden = !text
 }
 
 function badge(text, kind = '') {
-  el('badge').textContent = text
+  setText(el('badge'), text)
   el('badge').dataset.kind = kind
+}
+
+function drawNotice() {
+  el('notice').textContent = armStatus(notice)
+  el('notice').hidden = !notice
+}
+
+function option(text, value) {
+  const item = new Option('', value)
+  setText(item, text)
+  return item
 }
 
 function draw() {
@@ -43,13 +59,15 @@ async function scan() {
   el('port').replaceChildren()
   const compatible = ports.filter((item) => item.compatible)
 
-  if (!compatible.length && !testOnly) el('port').add(new Option('No matching board', ''))
+  if (!compatible.length && !testOnly) el('port').add(option('No matching board', ''))
+
   for (const { port, label, compatible } of ports) {
-    const option = new Option(label, port)
-    option.disabled = !compatible
-    el('port').add(option)
+    const item = new Option(label, port)
+    item.disabled = !compatible
+    el('port').add(item)
   }
-  el('port').add(new Option('Arm simulator', 'preview'))
+
+  el('port').add(option('Arm simulator', 'preview'))
   const selected = compatible.find((item) => item.port === previous) || compatible[0]
   el('port').value = testOnly ? 'preview' : selected?.port || ''
   scanning = false
@@ -83,9 +101,9 @@ el('setup').onsubmit = (event) => {
 el('stop').onclick = el('cancel').onclick = () => service.disconnect()
 el('copy').onclick = async () => {
   if (await service.copy()) {
-    el('copy').textContent = 'Copied'
+    setText(el('copy'), 'Copied')
     clearTimeout(copyTimer)
-    copyTimer = setTimeout(() => (el('copy').textContent = 'Copy code'), 1700)
+    copyTimer = setTimeout(() => setText(el('copy'), 'Copy code'), 1700)
   }
 }
 el('logs').onclick = async () => {
@@ -103,55 +121,66 @@ service.listen((state) => {
 
   if (phase === 'paired') {
     badge(state.simulated ? 'Simulation' : 'Paired', state.simulated ? 'demo' : 'ready')
-    el('title').textContent = state.simulated ? 'Simulator connected' : 'Arm connected'
+    setText(el('title'), state.simulated ? 'Simulator connected' : 'Arm connected')
+
     if (el('control').value !== state.code) el('control').value = state.code
-    el('operator').textContent = state.active ? 'In control' : state.operator ? 'Connected' : 'Waiting'
+
+    setText(el('operator'), state.active ? 'In control' : state.operator ? 'Connected' : 'Waiting')
     el('holding').textContent = state.engaged + ' / 6'
-    note('notice', ['In control', 'Holding', 'Torque off', 'Stopped'].includes(state.notice) ? '' : state.notice)
+    notice = ['In control', 'Holding', 'Torque off', 'Stopped'].includes(state.notice) ? '' : state.notice || ''
+    drawNotice()
     el('code').value = ''
     valid = false
     note('origin', '')
   } else {
     el('control').value = ''
-    el('copy').textContent = 'Copy code'
+    setText(el('copy'), 'Copy code')
+
     if (phase === 'idle') {
       draw()
     } else {
       badge(phase === 'closing' ? 'Stopping' : 'Connecting')
-      el('stage').textContent = { checking: 'Checking motors…', pairing: 'Pairing board…', closing: 'Disconnecting…' }[phase]
+      setText(el('stage'), { checking: 'Checking motors…', pairing: 'Pairing board…', closing: 'Disconnecting…' }[phase])
       el('cancel').disabled = phase === 'closing'
     }
   }
 })
 
 let saved = ''
+let savedLanguage
 let available = ''
 let checking = false
 let installing = false
+let saving = false
 let statusText = ''
 
 function drawUpdates() {
-  const clean = saved === el('feed').value.trim()
-  const busy = checking || installing
+  const changedFeed = saved !== el('feed').value.trim()
+  const clean = !changedFeed && savedLanguage === el('language').value
+  const busy = checking || installing || saving
   const blocked = phase !== 'idle'
 
-  el('save').disabled = el('discard').disabled = clean || busy
+  el('discard').disabled = clean || installing || saving
+  el('save').disabled = el('discard').disabled || (checking && changedFeed)
   el('check').disabled = busy || !clean || !saved
   el('check').hidden = !!available
   el('update').hidden = !available
   el('update').disabled = busy || blocked || !clean
-  el('feed').disabled = installing
-  note('updateStatus', available && blocked ? 'Disconnect to install ' + available : statusText)
+  el('feed').disabled = el('language').disabled = el('settings').disabled = installing || saving
+
+  const message = available && blocked ? 'Disconnect to install {version}' : statusText
+  setText(el('updateStatus'), message, { version: available })
 }
 
 async function checkUpdates() {
-  if (checking || installing || el('feed').value.trim() !== saved) return
+  if (checking || installing || saving || el('feed').value.trim() !== saved) return
+
   checking = true
   statusText = 'Checking…'
   drawUpdates()
   const result = await service.check()
   available = result.available || ''
-  statusText = result.error || (available ? 'Tilto Board ' + available + ' available' : 'Up to date')
+  statusText = result.error || (available ? 'Tilto Board {version} available' : 'Up to date')
   checking = false
   drawUpdates()
 }
@@ -160,23 +189,49 @@ function settings(open) {
   el('settings').setAttribute('aria-expanded', String(open))
   el('preferences').hidden = !open
   el('feed').value = saved
+  el('language').value = savedLanguage
+  setLanguage(savedLanguage)
   note('settingsError', '')
   drawUpdates()
-  if (open) el('feed').focus()
+
+  if (open) {
+    el('language').focus({ preventScroll: true })
+    el('preferences').scrollIntoView({ block: 'nearest' })
+  } else {
+    window.scrollTo(0, 0)
+  }
 }
 
 el('settings').onclick = () => settings(el('preferences').hidden)
+document.addEventListener('tilto:language', drawNotice)
+el('language').onchange = () => {
+  setLanguage(el('language').value)
+  drawUpdates()
+}
 el('feed').oninput = drawUpdates
 el('discard').onclick = () => settings(false)
 el('preferences').onsubmit = async (event) => {
   event.preventDefault()
-  const result = await service.save(el('feed').value)
+
+  if (el('save').disabled) return
+
+  saving = true
+  drawUpdates()
+  const result = await service.save({ feed: el('feed').value.trim(), language: el('language').value })
+  saving = false
+  drawUpdates()
+
   if (result.error) return note('settingsError', result.error)
 
+  const changedFeed = saved !== result.feed
   saved = result.feed
-  available = ''
+  savedLanguage = result.language
+
+  if (changedFeed) available = ''
+
   settings(false)
-  await checkUpdates()
+
+  if (changedFeed) await checkUpdates()
 }
 
 el('check').onclick = checkUpdates
@@ -193,6 +248,7 @@ el('update').onclick = async () => {
 
 async function load() {
   const data = await service.settings()
+  savedLanguage = initLanguage(russian, data.language)
   el('version').textContent = data.version
   saved = data.feed
   settings(false)

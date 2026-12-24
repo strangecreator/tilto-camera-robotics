@@ -23,6 +23,7 @@ export default {
   'Could not load downloads. Refresh the page to try again.': 'Не удалось получить список файлов. Обновите страницу.',
 
   // Tilto Receiver
+  'English and Russian in Settings. Look is now Mouse.': 'В настройках можно выбрать русский или английский язык. Кнопка Look теперь называется «Мышкой».',
   'Improved framing with Flipped phone and help when torque release is locked':
     'Улучшено наведение с перевёрнутым телефоном. Добавлена подсказка для случаев, когда снятие удержания заблокировано',
   'Recover control after brief delays with Board 0.1.12': 'Восстановление управления после коротких задержек с Board 0.1.12',
@@ -47,6 +48,7 @@ export default {
   'First release': 'Первая версия',
 
   // Tilto Board
+  'Switch between English and Russian in Settings.': 'В настройках можно выбрать русский или английский язык.',
   'Corrected J5 roll, flipped camera framing, alternate return paths and remote torque release enabled by default':
     'Исправлены крен J5 и наведение с перевёрнутым телефоном. Добавлены обходные пути возврата. Удалённое снятие удержания разрешено по умолчанию',
   'Keep control for 1.5 seconds while the arm holds during delays': 'При задержке связи манипулятор удерживает позицию, а управление сохраняется до 1,5 секунды',

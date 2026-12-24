@@ -86,7 +86,7 @@ async function preferences(page, url) {
 
   await page.evaluate(() => {
     localStorage.setItem('tilto.receiver.v1', JSON.stringify({
-      path: 'straight', response: 'direct', speed: 1.5, server: '', feed: ''
+      path: 'straight', response: 'direct', speed: 1.5, server: '', feed: '', language: 'en'
     }))
   })
   await page.reload()
@@ -96,6 +96,25 @@ async function preferences(page, url) {
   assert.equal(await page.locator('#link').getAttribute('placeholder'), 'Meeting code')
   assert.match(await page.locator('#emptyHint').textContent(), /paste its code/)
   assert.match(await page.locator('#look').getAttribute('title'), /pan and tilt.*Esc/)
+  assert.equal((await page.locator('#look').textContent()).trim(), 'Mouse')
+  const language = page.locator('#preferences #language')
+  assert.equal(await page.locator('#language').count(), 1)
+  assert(await language.isHidden())
+
+  for (const dismiss of ['#cancel', '#settings']) {
+    await page.locator('#settings').click()
+    await change(false)
+    await language.selectOption('ru')
+    await change(true)
+    assert.equal(await page.locator('html').getAttribute('lang'), 'ru')
+    assert.equal(await page.locator('#save').textContent(), 'Сохранить')
+    assert.equal(await page.locator('#rate').textContent(), '1,0×')
+    assert.equal(await page.locator('#link').getAttribute('placeholder'), 'Код встречи')
+    assert.equal((await page.locator('#look').textContent()).trim(), 'Мышкой')
+    await page.locator(dismiss).click()
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en')
+    assert.equal((await page.locator('#look').textContent()).trim(), 'Mouse')
+  }
 
   const horizon = page.locator('#motion').getByRole('switch', { name: 'Auto roll correction' })
   assert.equal(await horizon.isChecked(), true)
@@ -192,9 +211,17 @@ async function checkPairing(page, url) {
   await code.press('Enter')
   assert.match(await page.locator('#message').textContent(), /different meeting/)
   assert.equal(await page.locator('#connection').textContent(), 'Offline')
+  await page.locator('#settings').click()
+  await page.locator('#language').selectOption('ru')
+  assert.equal(await page.locator('#updateStatus').textContent(), 'Доступна версия ' + nextVersion)
+  await page.locator('#save').click()
+  assert.equal(await page.locator('#message').textContent(), 'Код управления относится к другой встрече.')
+  assert.equal(await page.locator('#link').inputValue(), meeting)
+  assert.equal(await page.locator('#controlCode').inputValue(), grant)
+  assert.equal(await page.locator('#update').getAttribute('title'), 'Установить версию ' + nextVersion)
   assert(await page.locator('#torque').isDisabled())
   assert(await page.evaluate(() => !JSON.stringify(localStorage).includes('testing-room')))
-  await code.clear()
+  await page.locator('#controlCode').clear()
   await page.locator('#link').clear()
 }
 
@@ -329,10 +356,15 @@ async function exercise(url, calls) {
     assert.equal(calls.length, 2)
 
     await instance.evaluate(({ dialog }) => {
-      dialog.showMessageBox = async () => ({ response: 1 })
+      dialog.showMessageBox = async (window, options) => {
+        dialog.lastPrompt = options.message
+        return { response: 1 }
+      }
     })
 
-    assert.equal(await page.evaluate(() => window.tiltoDesktop.installUpdate()), false)
+    await page.locator('#update').click()
+    await page.waitForFunction(() => !document.getElementById('update').disabled)
+    assert.equal(await instance.evaluate(({ dialog }) => dialog.lastPrompt), 'Установить TILTO ' + nextVersion + '?')
     assert.equal(calls.length, 2)
 
     await instance.evaluate(({ dialog, app }) => {
@@ -359,6 +391,16 @@ async function verifyLaunch(url, side) {
     assert.equal(await page.locator('#flippedPhone').getAttribute('aria-checked'), 'true')
     assert.equal(await page.locator('#levelHorizon').getAttribute('aria-checked'), 'false')
 
+    if (side === 'left') {
+      assert.equal(await page.locator('html').getAttribute('lang'), 'ru')
+      assert.equal((await page.locator('#look').textContent()).trim(), 'Мышкой')
+      await page.locator('#settings').click()
+      assert.equal(await page.locator('#language').inputValue(), 'ru')
+      await page.locator('#language').selectOption('en')
+      await page.locator('#save').click()
+    }
+
+    assert.equal(await page.locator('html').getAttribute('lang'), 'en')
     const result = await page.evaluate(async () => (await fetch('/receiver/installed.json')).json())
     assert.deepEqual(result, { activated: true })
     if (side === 'left') {

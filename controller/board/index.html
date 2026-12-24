@@ -89,9 +89,21 @@
         <button id="update" type="button" class="mint" hidden>Update</button>
       </div>
       <form id="preferences" hidden>
+        <label class="language-row" for="language">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" />
+            <ellipse cx="12" cy="12" rx="4.25" ry="9.5" />
+            <path d="M2.5 12h19" />
+          </svg>
+          Language
+          <select id="language">
+            <option value="en" lang="en">English</option>
+            <option value="ru" lang="ru">Русский</option>
+          </select>
+        </label>
         <div>
           <label for="feed">Update directory</label>
-          <input id="feed" type="url" autocomplete="off" spellcheck="false" maxlength="2048" required />
+          <input id="feed" type="url" autocomplete="off" spellcheck="false" maxlength="2048" />
           <p role="alert" id="settingsError" hidden></p>
         </div>
         <div class="row">

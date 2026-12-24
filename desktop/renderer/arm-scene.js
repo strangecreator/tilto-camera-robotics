@@ -1,7 +1,9 @@
-import { armPose, home, gapWarning } from './arm-pose.js'
-import { el, clamp } from './instruments.js'
+import { setAttribute, t } from '/shared/language.js'
+
 import { armSpace } from './arm-space.js'
 import { fallbackModel } from './arm-fallback.js'
+import { el, clamp, readout } from './instruments.js'
+import { armPose, home, gapWarning } from './arm-pose.js'
 
 export function defaultCamera() {
   return { azimuth: 0.62, elevation: 0.36, zoom: 1, offsetX: 0, offsetY: 0 }
@@ -140,6 +142,7 @@ export function mountScene(camera, signal) {
   const viewport = el('armViewport')
   const space = armSpace(el('armSpace'))
   let canvas = el('armCanvas')
+  const template = el('armScene').content.querySelector('#armCanvas')
   const source = el('armSource')
   const ruler = el('armHeight')
   const label = ruler.querySelector('span')
@@ -148,6 +151,7 @@ export function mountScene(camera, signal) {
   }
 
   let pose = initial
+  let height = initial.height
   let angles = null
   let flipped = false
   let render
@@ -170,6 +174,13 @@ export function mountScene(camera, signal) {
     })
   }
 
+  // The scene is cloned after the rest of the interface has been translated.
+  function labelCanvas() {
+    setAttribute(canvas, 'aria-label', template.getAttribute('aria-label'))
+    setAttribute(canvas, 'title', template.title)
+  }
+
+  labelCanvas()
   bindCamera(viewport, camera, invalidate, signal)
   const resize = new ResizeObserver(invalidate)
   const intersection = new IntersectionObserver(([entry]) => {
@@ -197,6 +208,7 @@ export function mountScene(camera, signal) {
       const replacement = canvas.cloneNode()
       canvas.replaceWith(replacement)
       canvas = replacement
+      labelCanvas()
     }
     if (signal.aborted) return
     canvas.dataset.renderer = render ? 'webgl' : 'canvas'
@@ -207,36 +219,40 @@ export function mountScene(camera, signal) {
 
   void load()
 
-  function text(node, value) {
-    if (node.textContent !== value) node.textContent = value
-  }
-
   return (state, paired, flippedPhone = false) => {
     const q = state?.joints
     const measured = state?.online && Array.isArray(q) && q.length === 6 && home.every((_, i) => Number.isFinite(q[i]))
     const stale = !measured && paired && angles !== null
-    text(source, measured ? state.simulated ? 'Simulated' : 'Live' : stale ? 'Last pose' : 'Preview')
+    readout(source, t(measured ? state.simulated ? 'Simulated' : 'Live' : stale ? 'Last pose' : 'Preview'))
     source.classList.toggle('warn', stale)
     view.classList.toggle('stale', stale)
 
     const previous = angles ?? home
+
     if (!stale) angles = measured ? q : null
+
     const changed = (angles ?? home).some((angle, i) => angle !== previous[i])
+
     if (changed || flipped !== flippedPhone) {
       flipped = flippedPhone
       pose = angles || flipped ? armPose(angles ?? home, flipped) : initial
       invalidate()
     }
+
+    if (!stale) height = measured && Number.isFinite(state.height) ? state.height : pose.height
+
+    readout(label, '◂ ' + Math.round(height) + ' ' + t('mm'))
+
     if (stale) return
 
-    const height = measured && Number.isFinite(state.height) ? state.height : pose.height
-    text(label, '◂ ' + Math.round(height) + ' mm')
     label.style.top = 100 * clamp(1 - height / 660, 0, 1) + '%'
+
     for (const [i, axis] of ['X', 'Y', 'Z'].entries()) {
       const delta = measured ? state.delta?.[i] : 0
-      text(el('arm' + axis), Number.isFinite(delta) ? String(Math.round(delta)).replace('-', '−') : '—')
+      readout(el('arm' + axis), Number.isFinite(delta) ? String(Math.round(delta)).replace('-', '−') : '—')
     }
-    text(el('armGap'), String(Math.floor(pose.gap)))
+
+    readout(el('armGap'), String(Math.floor(pose.gap)))
     el('armGap').classList.toggle('warn', pose.gap < gapWarning)
   }
 }

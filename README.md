@@ -16,7 +16,10 @@ One phone streams video and audio to the viewers. One operator at a time can con
 **Tilto Board** runs on the computer connected to the arm by USB. **Tilto Receiver** runs on the remote operator’s computer.
 Receiver and Board update independently. A camera-only meeting needs just the phone and Receiver.
 
-## Website language
+## Language
+
+In Receiver and Board, open **Settings → Language** and choose **English** or **Русский**.
+The interface changes immediately. **Save** keeps the selection for that app, and **Cancel** restores the previous language.
 
 Use the globe in the header to switch between English and Russian.
 On the first visit, the site uses the first supported language in the browser preferences, then falls back to English.
@@ -90,7 +93,7 @@ The [diagnostic guide](docs/diagnostics.md) explains how to compare the phone, r
 | W / S, A / D | Move forward or backward and slide left or right |
 | Shift + W / S | Raise or lower the camera |
 | Drag on the picture | Aim the camera |
-| Look | Capture the pointer for continuous mouse aiming. Esc releases it and stops motion |
+| Mouse | Capture the pointer for continuous mouse aiming. Esc releases it and stops motion |
 | Left / right arrow | Roll |
 | Wheel or zoom buttons | Change the local view |
 | Return to start / R | Move to the calibrated meeting pose using the nearest equivalent J6 angle. The Board checks alternate routes when the direct path is blocked. |

@@ -35,7 +35,16 @@ await build({
   define: { 'import.meta.dirname': '__dirname', 'process.env.WS_NO_BUFFER_UTIL': 'true', 'process.env.WS_NO_UTF_8_VALIDATE': 'true' }
 })
 
-for (const name of ['index.html', 'style.css', 'preload.cjs', 'panel.js']) await cp(join('board', name), join(root, name))
+await build({
+  entryPoints: ['board/panel.js'],
+  outfile: join(root, 'panel.js'),
+  platform: 'browser',
+  format: 'iife',
+  bundle: true,
+  minify: true
+})
+
+for (const name of ['index.html', 'style.css', 'preload.cjs']) await cp(join('board', name), join(root, name))
 for (const name of ['ws', 'three']) await cp(join('node_modules', name, 'LICENSE'), join(root, name + '-license.txt'))
 
 await cp('LICENSE-original-SO-ARM100.txt', join(root, 'LICENSE-original-SO-ARM100.txt'))

@@ -1,5 +1,8 @@
+import { setText, t } from '/shared/language.js'
+import { armStatus } from '/shared/arm-language.js'
+
 import { phoneInput, cameraReadings } from './phone-input.js'
-import { el, paint, clamp, showToggle, setupJoints } from './instruments.js'
+import { el, paint, clamp, readout, showToggle, setupJoints } from './instruments.js'
 
 const commands = [
   ['Travel', 'S', 'W', 'KeyS', 'KeyW'],
@@ -18,9 +21,9 @@ const controlTimeout = 1500
 
 export function confirmAction(title, text, label, action) {
   const dialog = el('question')
-  dialog.querySelector('h2').textContent = title
-  dialog.querySelector('p').textContent = text
-  el('yes').textContent = label
+  setText(dialog.querySelector('h2'), title)
+  setText(dialog.querySelector('p'), text)
+  setText(el('yes'), label)
   el('back').onclick = () => dialog.close()
   el('yes').onclick = () => {
     dialog.close()
@@ -144,7 +147,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
     const waiting = online && delayed()
     const holding = state?.engaged > 0
     const label = el('device')
-    label.textContent = state?.simulated
+    const device = state?.simulated
       ? 'Simulated'
       : online
         ? 'Connected'
@@ -153,22 +156,31 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
           : !el('unpairArm').hidden
             ? 'Waiting'
             : 'Unpaired'
+    const status = waiting ? t('Waiting for fresh arm data…') : armStatus(state?.status || '')
+    const locked = holding && !state.canRelease
+    const torque = el('torque')
+    const torqueHint = t(locked ? 'Enable remote torque release in Tilto Board' : 'Toggle holding torque')
+
+    readout(label, t(device))
     label.className = state?.simulated ? 'tag simulated' : online ? 'tag live' : 'tag'
+    readout(el('armStatus'), status)
     el('armStatus').hidden = !state
-    el('armStatus').textContent = waiting ? 'Waiting for fresh arm data…' : state?.status || ''
     el('armStatus').classList.toggle('warn', !!state && (!online || waiting))
     el('stop').disabled = !state || (!drive && !state.active && !acquiring)
-    el('torque').setAttribute('aria-checked', String(!!state?.torque))
-    el('torque').querySelector('span').textContent = state?.torque ? 'On' : holding ? 'Partial' : 'Off'
-    const locked = holding && !state.canRelease
-    el('torque').disabled = !ready() || waiting || acquiring || locked
-    el('torque').title = locked ? 'Enable remote torque release in Tilto Board' : 'Toggle holding torque'
+    readout(torque.querySelector('span'), t(state?.torque ? 'On' : holding ? 'Partial' : 'Off'))
+    torque.setAttribute('aria-checked', String(!!state?.torque))
+    torque.disabled = !ready() || waiting || acquiring || locked
+
+    if (torque.title !== torqueHint) torque.title = torqueHint
+
     el('releaseHelp').hidden = !locked
-    if (locked) el('torque').setAttribute('aria-describedby', 'releaseLock')
+
+    if (locked) torque.setAttribute('aria-describedby', 'releaseLock')
     else {
       el('releaseHelp').open = false
-      el('torque').removeAttribute('aria-describedby')
+      torque.removeAttribute('aria-describedby')
     }
+
     el('enable').hidden = !holding || (enabled && state.active)
     el('enable').disabled = !ready() || waiting || acquiring
     const olderBoard = state && typeof state.levelHorizon !== 'boolean'
@@ -222,7 +234,7 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
         return
       }
       if (data.type === 'presence') {
-        if (el('message').textContent === reconnecting) showMessage('')
+        if (el('message').textContent === t(reconnecting)) showMessage('')
         attempt = 0
         paired = true
         last = null
@@ -326,18 +338,23 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
   })
   el('returnHome').onclick = () => action('reset')
 
+  const commandButtons = []
+
   for (const [name, first, second, negative, positive] of commands) {
     const bank = document.createElement('div')
     bank.className = 'bank'
-    bank.innerHTML = `<label>${name}</label>`
+    const label = document.createElement('label')
+    setText(label, name)
+    bank.append(label)
+
     for (const [text, key] of [
       [first, negative],
       [second, positive]
     ]) {
       const button = document.createElement('button')
       button.textContent = text
-      button.title = name + ' ' + text
-      button.setAttribute('aria-label', button.title)
+      commandButtons.push([button, name])
+
       if (name === 'Zoom') button.onclick = () => output.changeZoom(key === 'plus' ? 1.12 : 1 / 1.12)
       else {
         button.dataset.motion = rollKeys.has(key) ? 'roll' : ''
@@ -362,15 +379,33 @@ export function controls(settings, output, videoReady, showMessage, log, unpair,
           held.delete('tap')
         }
       }
+
       bank.append(button)
     }
+
     el('banks').append(bank)
   }
+
   const bank = document.createElement('div')
   bank.className = 'bank'
-  bank.innerHTML = '<label>Motion</label><button data-motion>Hold</button>'
+  bank.innerHTML = '<label></label><button data-motion></button>'
+  setText(bank.querySelector('label'), 'Motion')
+  setText(bank.querySelector('button'), 'Hold')
   bank.querySelector('button').onclick = () => action('hold')
   el('banks').append(bank)
+
+  function labelCommands() {
+    for (const [button, name] of commandButtons) {
+      button.title = t(name) + ' ' + button.textContent
+      button.setAttribute('aria-label', button.title)
+    }
+  }
+
+  labelCommands()
+  document.addEventListener('tilto:language', () => {
+    labelCommands()
+    draw()
+  })
 
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape') return stop()

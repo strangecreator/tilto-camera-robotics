@@ -1,7 +1,19 @@
+import { setText, t } from '/shared/language.js'
+
 export const el = (id) => document.getElementById(id)
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 
-const deg = (x) => (Number.isFinite(x) ? (Math.abs(x) < 0.05 ? 0 : x).toFixed(1).replace('-', '−') + '°' : '—')
+export function decimal(value, digits = 1) {
+  const number = value.toFixed(digits)
+  return document.documentElement.lang === 'ru' ? number.replace('.', ',') : number
+}
+
+// Live readings refresh with each telemetry packet. Only update changed text.
+export function readout(node, value) {
+  if (node.textContent !== value) node.textContent = value
+}
+
+const deg = (x) => (Number.isFinite(x) ? decimal(Math.abs(x) < 0.05 ? 0 : x).replace('-', '−') + '°' : '—')
 const axes = ['Base', 'Shoulder', 'Elbow', 'Wrist bend', 'Roll', 'Head pan']
 
 export function showToggle(id, enabled, unavailable = '') {
@@ -12,7 +24,7 @@ export function showToggle(id, enabled, unavailable = '') {
 
   if (toggle.disabled !== !!unavailable) toggle.disabled = !!unavailable
   if (toggle.getAttribute('aria-checked') !== checked) toggle.setAttribute('aria-checked', checked)
-  if (value.textContent !== text) value.textContent = text
+  if (value.textContent !== t(text)) setText(value, text)
 }
 
 export function track(input, center = Number(input.min)) {
@@ -52,7 +64,7 @@ export function setupJoints(command) {
 function scale(id, portion, value) {
   const tag = el(id).lastElementChild
   tag.style.top = clamp(100 * (1 - portion), 0, 100) + '%'
-  tag.textContent = value
+  readout(tag, value)
 }
 
 export function paint(pose, active) {
@@ -62,22 +74,25 @@ export function paint(pose, active) {
     const a = 2 * (base + i - 20)
     tick.style.left = 50 + (a - pan) * 1.32 + '%'
     tick.classList.toggle('long', a % 10 === 0)
-    tick.firstElementChild.textContent = a % 10 ? '' : (((a % 360) + 540) % 360) - 180 + '°'
+    readout(tick.firstElementChild, a % 10 ? '' : (((a % 360) + 540) % 360) - 180 + '°')
   })
 
-  for (const axis of ['pan', 'tilt', 'roll']) el(axis).textContent = deg(pose?.[axis])
+  for (const axis of ['pan', 'tilt', 'roll']) readout(el(axis), deg(pose?.[axis]))
+
   scale('pitchScale', 0.5 + (pose?.tilt || 0) / 180, deg(pose?.tilt) + ' ▸')
-  scale('heightScale', (pose?.height ?? 330) / 660, pose ? '◂ ' + Math.round(pose.height) + ' mm' : '◂ —')
-  el('location').textContent = pose?.delta
-    ? pose.delta.map((n, i) => 'Δ' + 'XYZ'[i] + ' ' + Math.round(n)).join('  ·  ') + ' mm'
+  scale('heightScale', (pose?.height ?? 330) / 660, pose ? '◂ ' + Math.round(pose.height) + ' ' + t('mm') : '◂ —')
+  const location = pose?.delta
+    ? pose.delta.map((n, i) => 'Δ' + 'XYZ'[i] + ' ' + Math.round(n)).join('  ·  ') + ' ' + t('mm')
     : ''
+  readout(el('location'), location)
 
   jointInputs.forEach((input, i) => {
     const angle = pose?.joints[i]
     const range = pose?.limits[i]
     const valid = Number.isFinite(angle) && Array.isArray(range)
     input.disabled = !valid || !active
-    input.nextElementSibling.textContent = deg(angle)
+    readout(input.nextElementSibling, deg(angle))
+
     if (input.matches(':active')) return
 
     const center = valid ? Math.floor((angle + 180) / 360) * 360 : 0

@@ -2,10 +2,12 @@ import { el, track, clamp } from './instruments.js'
 import { serverAddress } from '/shared/meeting.js'
 import deployment from './deployment.json' with { type: 'json' }
 import { migrateServer } from './server-settings.js'
+import { setLanguage, setLabel, setText } from '/shared/language.js'
 
 export { deployment }
 
 export const defaults = {
+  language: '',
   armSide: 'right',
   armVisible: true,
   flippedPhone: false,
@@ -66,7 +68,7 @@ export function updateDirectory() {
   return settings.feed || directory(settings.server)
 }
 
-const fields = ['server', 'feed', 'instruments', 'fill', 'volume', 'sensitivity']
+const fields = ['language', 'server', 'feed', 'instruments', 'fill', 'volume', 'sensitivity']
 
 function values() {
   const next = {}
@@ -85,31 +87,38 @@ export function preferences(arm, applied, message) {
   function edit(event) {
     const server = el('server').value.trim()
     const feed = el('feed')
+
+    if (event?.target === el('language')) setLanguage(event.target.value)
     if (event?.target === feed) linked = feed.value.trim() === directory(server)
     if (linked && event?.target === el('server')) feed.value = directory(server)
 
     const current = values()
     const changed = fields.some((key) => original[key] !== current[key])
 
-    el('error').textContent = ''
+    setText(el('error'), '')
     el('cancel').disabled = el('save').disabled = !changed
+
     for (const slider of el('options').querySelectorAll('input[type=range]')) track(slider)
   }
 
   function panel(open) {
     if (open) arm.stop()
-    el('panelTitle').textContent = open ? 'Settings' : 'Meeting'
+
+    setLanguage(settings.language)
+    setText(el('panelTitle'), open ? 'Settings' : 'Meeting')
     el('controls').hidden = open
     el('preferences').hidden = !open
     el('settings').setAttribute('aria-pressed', String(open))
-    el('settings').title = open ? 'Back to meeting' : 'Settings'
+    setLabel(el('settings'), open ? 'Back to meeting' : 'Settings')
 
     if (open) {
       el('settingsBody').scrollTop = 0
+
       for (const key of fields) {
         const prop = typeof defaults[key] === 'boolean' ? 'checked' : 'value'
         el(key)[prop] = key === 'feed' ? updateDirectory() : settings[key]
       }
+
       linked = !settings.feed
       original = values()
       edit()
@@ -131,7 +140,7 @@ export function preferences(arm, applied, message) {
       if (next.feed) next.feed = serverAddress(next.feed, true)
       if (next.feed === directory(next.server)) next.feed = ''
     } catch (error) {
-      el('error').textContent = error.message
+      setText(el('error'), error.message)
       return
     }
 

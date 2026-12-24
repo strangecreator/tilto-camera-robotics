@@ -98,7 +98,7 @@
               Torque <span>Off</span>
             </button>
             <button id="enable" class="mint" hidden>Acquire</button>
-            <button class="stop" id="stop" disabled>× &nbsp;Stop</button>
+            <button class="stop" id="stop" disabled>× &nbsp;<span>Stop</span></button>
           </div>
           <p id="armStatus" role="status" hidden></p>
           <details id="releaseHelp" hidden>
@@ -153,7 +153,7 @@
               aria-pressed="false"
               data-motion
             >
-              Look
+              Mouse
             </button>
             <button id="returnHome" data-action="reset" title="Return to initial position (R)" data-motion>
               <svg
@@ -248,6 +248,20 @@
             </div>
           </section>
           <form id="options">
+            <section>
+              <label class="row language-row" for="language">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9.5" />
+                  <ellipse cx="12" cy="12" rx="4.25" ry="9.5" />
+                  <path d="M2.5 12h19" />
+                </svg>
+                Language
+                <select id="language">
+                  <option lang="en" value="en">English</option>
+                  <option lang="ru" value="ru">Русский</option>
+                </select>
+              </label>
+            </section>
             <section>
               <label for="server">Meeting server</label>
               <input id="server" type="url" autocomplete="off" spellcheck="false" placeholder="https://" />

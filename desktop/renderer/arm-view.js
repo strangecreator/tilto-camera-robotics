@@ -1,3 +1,5 @@
+import { setLabel } from '/shared/language.js'
+
 import { el } from './instruments.js'
 
 export function setupArmView(settings, saveView) {
@@ -17,10 +19,11 @@ export function setupArmView(settings, saveView) {
   function place() {
     const onLeft = settings.armVisible && settings.armSide === 'left'
     left.hidden = !onLeft
+
     if (onLeft) left.append(view)
     else if (view.parentElement === left) el('motion').before(view)
-    move.title = onLeft ? 'Move 3D view to right panel' : 'Move 3D view to left panel'
-    move.setAttribute('aria-label', move.title)
+
+    setLabel(move, onLeft ? 'Move 3D view to right panel' : 'Move 3D view to left panel')
   }
 
   async function mount(signal) {
@@ -35,9 +38,8 @@ export function setupArmView(settings, saveView) {
   function visibility() {
     const visible = settings.armVisible
     move.hidden = viewport.hidden = readings.hidden = source.hidden = !visible
-    toggle.title = visible ? 'Hide 3D view' : 'Show 3D view'
+    setLabel(toggle, visible ? 'Hide 3D view' : 'Show 3D view')
     toggle.setAttribute('aria-expanded', String(visible))
-    toggle.setAttribute('aria-label', toggle.title)
     place()
 
     if (visible) {

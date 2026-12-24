@@ -1,20 +1,8 @@
+import { languages, chooseLanguage, initLanguage as translate, setLanguage } from '../shared/language.js'
+
+export { chooseLanguage, setLabel, setText, t } from '../shared/language.js'
+
 const preference = 'tilto.language'
-const languages = { en: 'English', ru: 'Русский' }
-const originals = new WeakMap()
-let locale = 'en'
-let translations
-
-export function chooseLanguage(saved, preferred) {
-  if (Object.hasOwn(languages, saved)) return saved
-
-  for (const tag of preferred) {
-    const code = tag.split('-')[0].toLowerCase()
-
-    if (Object.hasOwn(languages, code)) return code
-  }
-
-  return 'en'
-}
 
 function readPreference() {
   let saved
@@ -28,53 +16,8 @@ function readPreference() {
   return chooseLanguage(saved, navigator.languages || [navigator.language])
 }
 
-export function t(english) {
-  return locale === 'ru' && Object.hasOwn(translations, english) ? translations[english] : english
-}
-
-export function setText(element, english) {
-  element.textContent = t(english)
-
-  if (element.firstChild) originals.set(element.firstChild, english)
-}
-
-export function setLabel(element, english) {
-  for (const name of ['title', 'aria-label']) {
-    element.setAttribute(name, t(english))
-    originals.set(element.getAttributeNode(name), english)
-  }
-}
-
-// Bind only known copy at startup. Later switches leave form values, meeting codes and live readouts alone.
-function translate(node, initial) {
-  if (initial) {
-    const english = node.nodeValue.trim().replace(/\s+/g, ' ')
-
-    if (Object.hasOwn(translations, english)) originals.set(node, english)
-  }
-
-  const original = originals.get(node)
-
-  if (original) {
-    const value = node.nodeValue
-    const translated = value.replace(value.trim(), () => t(original))
-
-    if (value !== translated) node.nodeValue = translated
-  }
-}
-
-function render(initial = false) {
-  document.documentElement.lang = locale
-  const walker = document.createTreeWalker(document, NodeFilter.SHOW_TEXT)
-
-  while (walker.nextNode()) translate(walker.currentNode, initial)
-
-  for (const element of document.querySelectorAll('[title], [aria-label], [alt], [placeholder], meta[content]')) {
-    for (const attr of element.attributes) {
-      if (['title', 'aria-label', 'alt', 'placeholder', 'content'].includes(attr.name)) translate(attr, initial)
-    }
-  }
-
+function showSelection() {
+  const locale = document.documentElement.lang
   const picker = document.querySelector('.language')
   const trigger = picker.querySelector('button')
   const label = locale === 'ru' ? 'Язык' : 'Language'
@@ -85,15 +28,6 @@ function render(initial = false) {
   for (const option of picker.querySelectorAll('[lang]')) {
     option.setAttribute('aria-pressed', String(option.lang === locale))
   }
-
-  if (!initial) document.dispatchEvent(new Event('tilto:language'))
-}
-
-function change(code) {
-  if (locale === code) return
-
-  locale = code
-  render()
 }
 
 export function initLanguage(russian) {
@@ -102,8 +36,7 @@ export function initLanguage(russian) {
   // An older cached page can request a newer script during deployment.
   if (!picker) return
 
-  translations = russian
-  locale = readPreference()
+  translate(russian, readPreference())
   picker.innerHTML = `
     <button type="button" class="language-toggle" aria-expanded="false" aria-controls="languages">
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -136,7 +69,7 @@ export function initLanguage(russian) {
         // Keep this selection for the current page.
       }
 
-      change(code)
+      setLanguage(code)
       open(false)
       trigger.focus({ preventScroll: true })
     }
@@ -175,11 +108,12 @@ export function initLanguage(russian) {
   document.addEventListener('pointerdown', dismiss)
   document.addEventListener('focusin', dismiss)
   window.addEventListener('storage', (event) => {
-    if (event.key === preference || event.key === null) change(readPreference())
+    if (event.key === preference || event.key === null) setLanguage(readPreference())
   })
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) change(readPreference())
+    if (event.persisted) setLanguage(readPreference())
   })
 
-  render(true)
+  document.addEventListener('tilto:language', showSelection)
+  showSelection()
 }
