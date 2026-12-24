@@ -279,12 +279,12 @@ h1 span {
   text-wrap: pretty;
 }
 
-/* Stack the five sentences so wrapping never shifts the links below them. */
-.intro .lead:lang(en) {
+/* Stack the sentences so wrapping never shifts the links below them. */
+.intro .lead {
   max-width: 26em;
   text-wrap: balance;
 }
-.endings:lang(en),
+.endings,
 #cycle {
   display: grid;
 }
@@ -339,11 +339,22 @@ h1 span {
 #cycle > span > span {
   display: inline-block;
 }
-#cycle .leaving span {
-  animation: fall 180ms ease-in calc(var(--order) * 20ms) backwards;
-}
-#cycle .arriving span {
-  animation: rise 310ms cubic-bezier(0.2, 0.75, 0.25, 1) calc(350ms + var(--order) * 28ms) backwards;
+/* Reduced motion keeps the same reading time, with an instant swap. */
+@media (prefers-reduced-motion: no-preference) {
+  #cycle > span > :nth-child(2) { --order: 1; }
+  #cycle > span > :nth-child(3) { --order: 2; }
+  #cycle > span > :nth-child(4) { --order: 3; }
+  #cycle > span > :nth-child(5) { --order: 4; }
+  #cycle > span > :nth-child(6) { --order: 5; }
+  #cycle > span > :nth-child(7) { --order: 6; }
+  #cycle > span > :nth-child(8) { --order: 7; }
+  #cycle > span > :nth-child(n + 9) { --order: 8; }
+  #cycle .leaving span {
+    animation: fall 180ms ease-in calc(var(--order, 0) * 20ms) backwards;
+  }
+  #cycle .arriving span {
+    animation: rise 310ms cubic-bezier(0.2, 0.75, 0.25, 1) calc(350ms + var(--order, 0) * 28ms) backwards;
+  }
 }
 @keyframes fall {
   from {

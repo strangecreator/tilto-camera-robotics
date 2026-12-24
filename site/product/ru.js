@@ -1,3 +1,10 @@
+export const endings = [
+  'Выбирайте, куда смотреть.',
+  'Осмотритесь, будто вы в гостях.',
+  'Будто вы за одним столом.',
+  'Рассмотрите всё так, словно вы рядом.'
+]
+
 export default {
   'TILTO Camera Robotics · Remote camera arm': 'TILTO Camera Robotics · Манипулятор для камеры',
   'Steer a smartphone camera from the other end of a video call. Explore TILTO’s six-axis arm in 3D and try the controls in your browser.':
@@ -22,7 +29,9 @@ export default {
   'Lean in from': 'Будьте',
   'anywhere.': 'ближе.',
   'Steer a phone camera from the other end of a video call.': 'Управляйте камерой собеседника во время видеозвонка.',
-  'See what you want, from the angle you choose.': 'Вы выбираете ракурс, а у собеседника свободны обе руки.',
+  'See what you want, from the angle you choose.': endings[0],
+  'Pause changing text': 'Приостановить смену фраз',
+  'Resume changing text': 'Возобновить смену фраз',
   'Explore in 3D': 'Смотреть в 3D',
   'Watch film': 'Видео',
   'Rotate the camera arm in 3D': 'Вращать манипулятор в 3D',

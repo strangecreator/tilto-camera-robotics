@@ -1,4 +1,4 @@
-import russian from './ru.js?v=perspectives'
+import russian, { endings as russianEndings } from './ru.js?v=rotation'
 import { initLanguage, setText, t } from '../language.js'
 
 initLanguage(russian)
@@ -18,14 +18,13 @@ let session
 
 function rotateEndings(button) {
   const interval = 5000
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let visible = false
   let paused = false
   let timer
   let index = 0
 
   function prepareLines() {
-    const endings = [
+    const endings = document.documentElement.lang === 'ru' ? russianEndings : [
       button.previousElementSibling.textContent,
       'Take control of your point of view.',
       'Explore the room on your own terms.',
@@ -33,13 +32,14 @@ function rotateEndings(button) {
       'Your perspective is yours to control.'
     ]
 
+    button.replaceChildren()
+
     for (const sentence of endings) {
       const line = document.createElement('span')
       line.setAttribute('aria-hidden', 'true')
 
       for (const word of sentence.split(' ')) {
         const part = document.createElement('span')
-        part.style.setProperty('--order', line.childElementCount)
         part.textContent = word
 
         if (line.childElementCount) line.append(' ')
@@ -60,22 +60,21 @@ function rotateEndings(button) {
 
   function sync() {
     clearTimeout(timer)
-    button.hidden = document.documentElement.lang !== 'en' || reduced.matches
-
-    if (button.hidden) {
-      index = 0
-      return
-    }
-
-    if (!button.childElementCount) prepareLines()
 
     for (const line of button.children) line.className = ''
 
     button.children[index].className = 'current'
-    button.setAttribute('aria-label', paused ? 'Resume changing text' : 'Pause changing text')
+    button.setAttribute('aria-label', t(paused ? 'Resume changing text' : 'Pause changing text'))
     button.classList.toggle('paused', paused)
 
     if (visible && !paused && !document.hidden) timer = setTimeout(advance, interval)
+  }
+
+  function reset() {
+    index = 0
+    prepareLines()
+    button.hidden = false
+    sync()
   }
 
   button.onclick = () => {
@@ -83,15 +82,15 @@ function rotateEndings(button) {
     sync()
   }
 
-  document.addEventListener('tilto:language', sync)
+  document.addEventListener('tilto:language', reset)
   document.addEventListener('visibilitychange', sync)
-  reduced.addEventListener('change', sync)
+
   new IntersectionObserver(([entry]) => {
     visible = entry.isIntersecting
     sync()
   }).observe(button.parentElement)
 
-  sync()
+  reset()
 }
 
 if ($('#cycle')) rotateEndings($('#cycle'))
