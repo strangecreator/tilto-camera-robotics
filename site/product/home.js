@@ -1,4 +1,4 @@
-import russian, { endings as russianEndings } from './ru.js?v=mouse'
+import russian, { endings as russianEndings } from './ru.js?v=mouse-mode'
 import { initLanguage, setText, t } from '../language.js'
 
 initLanguage(russian)

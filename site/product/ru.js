@@ -66,7 +66,7 @@ export default {
   'Tilt · 90° down': 'Наклон · 90° вниз',
   'TILTO camera position': 'Положение камеры TILTO',
   'Take the controls.': 'Управляйте камерой.',
-  'Try the arm in a virtual room. Tilt down to find the chessboard, then move in for a closer look.':
+  'Try the arm in a virtual room. Enable Mouse mode for a fully immersive experience.':
     'Попробуйте управлять камерой в виртуальной комнате. Включите режим управления мышкой для полного погружения.',
   'Open the interactive Receiver demo': 'Открыть демоверсию Tilto Receiver',
   'The view of a library and the arm controls in Tilto Receiver': 'Вид на библиотеку и панель управления манипулятором в Tilto Receiver',
