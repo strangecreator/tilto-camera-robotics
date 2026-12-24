@@ -5,6 +5,7 @@ async function switchTo(page, language) {
   await page.locator('#languages [lang="' + language + '"]').click()
 
   assert.equal(await page.locator('html').getAttribute('lang'), language)
+  assert.equal(new URL(page.url()).searchParams.get('lang'), language)
   assert.equal(await page.locator('#languages').isHidden(), true)
   assert.equal(await page.locator('#languages [aria-pressed=true]').getAttribute('lang'), language)
 }
@@ -32,7 +33,21 @@ export async function checkSiteLanguage(browser, server) {
     await page.keyboard.press('Escape')
     assert(await page.locator('#languages').isHidden())
 
-    await page.goto(server + '/downloads/')
+    assert(await page.locator('#cycle').isHidden())
+    assert.match(await page.locator('.intro .lead').innerText(), /See what you want/)
+    await page.goto(server + '/?ln=ru&source=share#overview')
+    assert.equal(await page.locator('html').getAttribute('lang'), 'ru')
+    assert.equal(await page.evaluate(() => localStorage.getItem('tilto.language')), 'en')
+    assert.equal(new URL(page.url()).hash, '#overview')
+    assert.equal(new URL(page.url()).searchParams.get('source'), 'share')
+    assert.equal(new URL(page.url()).searchParams.has('ln'), false)
+    assert.equal(await page.locator('#watch').getAttribute('href'), '/product/tilto.mp4')
+
+    const downloads = page.locator('#links a[href^="/downloads/"]')
+    assert.equal(await downloads.getAttribute('href'), '/downloads/?lang=ru')
+    await switchTo(page, 'en')
+    assert.equal(await downloads.getAttribute('href'), '/downloads/?lang=en')
+    await page.goto(server + '/downloads/?lang=en')
     await page.locator('[data-os=mac]').click()
     await page.locator('#receiver select').selectOption('x64')
     await page.locator('#receiver-releases summary').first().click()
@@ -46,7 +61,8 @@ export async function checkSiteLanguage(browser, server) {
     assert.equal(await page.locator('details[open]').count(), 1)
     assert.deepEqual(await files(), before)
 
-    await page.goto(server + '/demo/')
+    await page.goto(server + '/demo/?lang=ru')
+    assert.equal(await page.locator('a.download').getAttribute('href'), '/downloads/?lang=ru#receiver')
     await page.locator('#autoRoll').click()
     await page.locator('[data-axis=forward]').last().click()
     await page.locator('#speed').fill('0.4')

@@ -21,8 +21,8 @@ export default {
   'Six-axis camera arm': 'Шестиосевой манипулятор',
   'Lean in from': 'Будьте',
   'anywhere.': 'ближе.',
-  'Steer a phone camera from the other end of a video call. Move closer or look around while your host keeps both hands free.':
-    'Управляйте камерой собеседника во время видеозвонка. Вы выбираете ракурс, а у собеседника свободны обе руки.',
+  'Steer a phone camera from the other end of a video call.': 'Управляйте камерой собеседника во время видеозвонка.',
+  'See what you want, from the angle you choose.': 'Вы выбираете ракурс, а у собеседника свободны обе руки.',
   'Explore in 3D': 'Смотреть в 3D',
   'Watch film': 'Видео',
   'Rotate the camera arm in 3D': 'Вращать манипулятор в 3D',

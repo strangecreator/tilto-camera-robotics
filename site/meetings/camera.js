@@ -803,7 +803,7 @@ window.addEventListener('pageshow', (event) => {
 if (location.pathname === '/meetings/') {
   const key = new URLSearchParams(location.hash.slice(1)).get('create')
   if (key) {
-    history.replaceState(null, '', location.pathname)
+    history.replaceState(history.state, '', location.pathname + location.search)
     el('key').value = key
   }
 }
@@ -813,7 +813,10 @@ if (location.hash || location.pathname.split('/')[2]) {
   el('invite').hidden = false
 
   try {
-    const room = parseInvite(location.href)
+    const invitation = new URL(location.href)
+    invitation.searchParams.delete('lang')
+    invitation.searchParams.delete('ln')
+    const room = parseInvite(invitation.href)
     el('inviteId').textContent = room.id
     links.code = meetingCode(room)
   } catch {

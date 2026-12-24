@@ -24,6 +24,8 @@ The interface changes immediately. **Save** keeps the selection for that app, an
 Use the globe in the header to switch between English and Russian.
 On the first visit, the site uses the first supported language in the browser preferences, then falls back to English.
 Your choice applies to the home page, meetings, downloads and the browser demo. Switching languages keeps the current meeting and its codes.
+Copy the page address to share it in [English](https://tiltocamerarobotics.com/?lang=en) or [Russian](https://tiltocamerarobotics.com/?lang=ru).
+The link sets the language for the visit. The globe saves your preference.
 
 ## Downloads
 

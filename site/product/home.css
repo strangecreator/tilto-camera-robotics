@@ -279,6 +279,90 @@ h1 span {
   text-wrap: pretty;
 }
 
+/* Stack the five sentences so wrapping never shifts the links below them. */
+.intro .lead:lang(en) {
+  max-width: 26em;
+  text-wrap: balance;
+}
+.endings:lang(en),
+#cycle {
+  display: grid;
+}
+.endings > span,
+#cycle,
+#cycle > span {
+  grid-area: 1 / 1;
+}
+.endings > span:has(+ #cycle:not([hidden])) {
+  opacity: 0;
+  user-select: none;
+}
+#cycle {
+  position: relative;
+  align-items: center;
+  color: #d3e6e2;
+  text-align: inherit;
+  letter-spacing: inherit;
+  text-wrap: balance;
+  cursor: pointer;
+}
+#cycle::after {
+  content: '';
+  position: absolute;
+  left: calc(100% + 0.4em);
+  width: 0.22em;
+  height: 0.56em;
+  border-inline: 2px solid currentColor;
+  color: var(--mint);
+  opacity: 0;
+  transition: opacity 160ms;
+}
+#cycle:hover::after,
+#cycle:focus-visible::after,
+#cycle.paused::after {
+  opacity: 0.85;
+}
+#cycle.paused::after {
+  width: 0;
+  height: 0;
+  border: 0.32em solid transparent;
+  border-left: 0.5em solid currentColor;
+  border-right: 0;
+}
+#cycle > span {
+  visibility: hidden;
+}
+#cycle .current,
+#cycle .arriving {
+  visibility: visible;
+}
+#cycle > span > span {
+  display: inline-block;
+}
+#cycle .leaving span {
+  animation: fall 180ms ease-in calc(var(--order) * 20ms) backwards;
+}
+#cycle .arriving span {
+  animation: rise 310ms cubic-bezier(0.2, 0.75, 0.25, 1) calc(350ms + var(--order) * 28ms) backwards;
+}
+@keyframes fall {
+  from {
+    visibility: visible;
+    opacity: 1;
+  }
+  to {
+    visibility: hidden;
+    transform: translateY(0.48em);
+    opacity: 0;
+  }
+}
+@keyframes rise {
+  from {
+    transform: translateY(0.48em);
+    opacity: 0;
+  }
+}
+
 .actions {
   gap: clamp(24px, 2.4vw, 40px);
   margin-top: clamp(28px, 4.7vh, 46px);

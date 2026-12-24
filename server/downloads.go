@@ -21,8 +21,12 @@ var installers = map[string]*regexp.Regexp{
 }
 
 func (s *relay) mountDownloads(mux *http.ServeMux) {
-	mux.Handle("GET /download", http.RedirectHandler("/downloads/", http.StatusPermanentRedirect))
-	mux.Handle("GET /download/{$}", http.RedirectHandler("/downloads/", http.StatusPermanentRedirect))
+	redirect := func(w http.ResponseWriter, r *http.Request) {
+		redirectPage(w, r, "/downloads", http.StatusPermanentRedirect)
+	}
+
+	mux.HandleFunc("GET /download", redirect)
+	mux.HandleFunc("GET /download/{$}", redirect)
 
 	// Reserve this subtree even when the file store is disabled.
 	mux.Handle("GET /downloads/files/", http.NotFoundHandler())

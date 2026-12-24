@@ -3,6 +3,36 @@ import { languages, chooseLanguage, initLanguage as translate, setLanguage } fro
 export { chooseLanguage, setLabel, setText, t } from '../shared/language.js'
 
 const preference = 'tilto.language'
+const pages = new Set(['/', '/demo/', '/downloads/', '/meetings/'])
+
+export function linkedLanguage(params) {
+  for (const key of ['lang', 'ln']) {
+    const code = params.get(key)?.toLowerCase()
+
+    if (Object.hasOwn(languages, code)) return code
+  }
+}
+
+function updateLinks(locale) {
+  const current = new URL(location.href)
+  const params = current.searchParams
+
+  // Keep old meeting invitations query-free so they still open in earlier Receivers.
+  if (pages.has(current.pathname) || params.has('lang') || params.has('ln')) {
+    params.delete('ln')
+    params.set('lang', locale)
+
+    if (current.href !== location.href) history.replaceState(history.state, '', current)
+  }
+
+  for (const link of document.querySelectorAll('a[href^="/"]:not([download])')) {
+    if (link.origin !== location.origin || !pages.has(link.pathname)) continue
+
+    const url = new URL(link.href)
+    url.searchParams.set('lang', locale)
+    link.setAttribute('href', url.pathname + url.search + url.hash)
+  }
+}
 
 function readPreference() {
   let saved
@@ -18,6 +48,8 @@ function readPreference() {
 
 function showSelection() {
   const locale = document.documentElement.lang
+  updateLinks(locale)
+
   const picker = document.querySelector('.language')
   const trigger = picker.querySelector('button')
   const label = locale === 'ru' ? 'Язык' : 'Language'
@@ -36,7 +68,14 @@ export function initLanguage(russian) {
   // An older cached page can request a newer script during deployment.
   if (!picker) return
 
-  translate(russian, readPreference())
+  function requested() {
+    // Read storage even for shared links so WebKit subscribes to changes from other tabs.
+    const fallback = readPreference()
+
+    return linkedLanguage(new URLSearchParams(location.search)) || fallback
+  }
+
+  translate(russian, requested())
   picker.innerHTML = `
     <button type="button" class="language-toggle" aria-expanded="false" aria-controls="languages">
       <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -111,8 +150,9 @@ export function initLanguage(russian) {
     if (event.key === preference || event.key === null) setLanguage(readPreference())
   })
   window.addEventListener('pageshow', (event) => {
-    if (event.persisted) setLanguage(readPreference())
+    if (event.persisted) setLanguage(requested())
   })
+  window.addEventListener('popstate', () => setLanguage(requested()))
 
   document.addEventListener('tilto:language', showSelection)
   showSelection()

@@ -6,6 +6,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path"
@@ -119,6 +120,12 @@ func main() {
 	}
 }
 
+func redirectPage(w http.ResponseWriter, r *http.Request, directory string, status int) {
+	// Use a clean local path so an encoded slash cannot turn the destination into a hostname.
+	target := url.URL{Path: strings.TrimSuffix(directory, "/") + "/", RawQuery: r.URL.RawQuery}
+	http.Redirect(w, r, target.RequestURI(), status)
+}
+
 // Only static distribution roots are exposed. Disable directory browsing and
 // hidden files, including accidental copies of build credentials.
 func static(dir string) http.Handler {
@@ -150,7 +157,7 @@ func static(dir string) http.Handler {
 		}
 		if s.IsDir() {
 			// Keep the trailing slash for relative module and stylesheet URLs.
-			http.Redirect(w, r, r.URL.Path+"/", http.StatusTemporaryRedirect)
+			redirectPage(w, r, name, http.StatusTemporaryRedirect)
 			return
 		}
 		files.ServeHTTP(w, r)

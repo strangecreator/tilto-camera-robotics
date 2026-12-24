@@ -1,4 +1,4 @@
-import russian from './ru.js'
+import russian from './ru.js?v=perspectives'
 import { initLanguage, setText, t } from '../language.js'
 
 initLanguage(russian)
@@ -15,6 +15,86 @@ const detail = $('#media img')
 let finish = 'pearl'
 let model
 let session
+
+function rotateEndings(button) {
+  const interval = 5000
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  let visible = false
+  let paused = false
+  let timer
+  let index = 0
+
+  function prepareLines() {
+    const endings = [
+      button.previousElementSibling.textContent,
+      'Take control of your point of view.',
+      'Explore the room on your own terms.',
+      'Look around as if you were there.',
+      'Your perspective is yours to control.'
+    ]
+
+    for (const sentence of endings) {
+      const line = document.createElement('span')
+      line.setAttribute('aria-hidden', 'true')
+
+      for (const word of sentence.split(' ')) {
+        const part = document.createElement('span')
+        part.style.setProperty('--order', line.childElementCount)
+        part.textContent = word
+
+        if (line.childElementCount) line.append(' ')
+
+        line.append(part)
+      }
+
+      button.append(line)
+    }
+  }
+
+  function advance() {
+    button.children[index].className = 'leaving'
+    index = (index + 1) % button.childElementCount
+    button.children[index].className = 'arriving'
+    timer = setTimeout(advance, interval)
+  }
+
+  function sync() {
+    clearTimeout(timer)
+    button.hidden = document.documentElement.lang !== 'en' || reduced.matches
+
+    if (button.hidden) {
+      index = 0
+      return
+    }
+
+    if (!button.childElementCount) prepareLines()
+
+    for (const line of button.children) line.className = ''
+
+    button.children[index].className = 'current'
+    button.setAttribute('aria-label', paused ? 'Resume changing text' : 'Pause changing text')
+    button.classList.toggle('paused', paused)
+
+    if (visible && !paused && !document.hidden) timer = setTimeout(advance, interval)
+  }
+
+  button.onclick = () => {
+    paused = !paused
+    sync()
+  }
+
+  document.addEventListener('tilto:language', sync)
+  document.addEventListener('visibilitychange', sync)
+  reduced.addEventListener('change', sync)
+  new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting
+    sync()
+  }).observe(button.parentElement)
+
+  sync()
+}
+
+if ($('#cycle')) rotateEndings($('#cycle'))
 
 function setMenu(open) {
   menu.setAttribute('aria-expanded', String(open))

@@ -24,9 +24,9 @@
     <link rel="apple-touch-icon" href="/shared/brand/tilto-symbol.png?v=crystal" />
     <link rel="manifest" href="/meetings/manifest.json?v=crystal" />
     <link rel="preload" as="font" href="/product/dm-sans.woff2" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/product/home.css?v=languages" />
+    <link rel="stylesheet" href="/product/home.css?v=perspectives" />
     <link rel="stylesheet" href="/language.css" />
-    <script type="module" src="/product/home.js?v=languages"></script>
+    <script type="module" src="/product/home.js?v=perspectives"></script>
   </head>
   <body>
     <svg class="icons" aria-hidden="true" width="0" height="0">
@@ -74,8 +74,11 @@
           <p class="eyebrow">Six-axis camera arm</p>
           <h1 id="headline">Lean in from<br /><span>anywhere.</span></h1>
           <p class="lead">
-            Steer a phone camera from the other end of a video call. Move closer or look around while your host
-            keeps both hands free.
+            Steer a phone camera from the other end of a video call.
+            <span class="endings">
+              <span>See what you want, from the angle you choose.</span>
+              <button type="button" id="cycle" aria-label="Pause changing text" hidden></button>
+            </span>
           </p>
           <div class="actions">
             <button id="explore" class="primary" aria-haspopup="dialog" hidden>

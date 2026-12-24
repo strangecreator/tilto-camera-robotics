@@ -150,6 +150,36 @@ func TestStatic(t *testing.T) {
 	request(t, "GET", dev+"/receiver/", "", nil, 200)
 }
 
+func TestPageRedirects(t *testing.T) {
+	root := t.TempDir()
+
+	for _, name := range []string{"demo", "downloads", "meetings"} {
+		check(t, os.MkdirAll(filepath.Join(root, "site", name), 0700))
+	}
+
+	handler := (&relay{cfg: config{root: root}}).routes()
+
+	for _, test := range []struct {
+		request, location string
+		status            int
+	}{
+		{"/demo?lang=ru", "/demo/?lang=ru", 307},
+		{"/meetings?lang=en", "/meetings/?lang=en", 307},
+		{"/downloads?lang=ru&source=a%2Bb", "/downloads/?lang=ru&source=a%2Bb", 307},
+		{"/download?ln=en", "/downloads/?ln=en", 308},
+		{"/download/?ln=ru", "/downloads/?ln=ru", 308},
+		{"/download", "/downloads/", 308},
+		{"/%2Fdemo?ln=en", "/demo/?ln=en", 307},
+	} {
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, httptest.NewRequest("GET", test.request, nil))
+
+		if location := response.Header().Get("Location"); response.Code != test.status || location != test.location {
+			t.Errorf("%s returned %d %q, want %d %q", test.request, response.Code, location, test.status, test.location)
+		}
+	}
+}
+
 func dial(t *testing.T, url string) *websocket.Conn {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
